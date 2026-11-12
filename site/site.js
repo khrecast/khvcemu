@@ -166,6 +166,7 @@ document.querySelectorAll("[data-link]").forEach(function (a) {
     return "other";
   }
   var page = document.body.getAttribute("data-page") || "home";
+  if (page === "notfound") return;                   // the 404 page: the server counts no such page
   hit("view:" + page, page === "home" ? "&o=" + kindOfComputer() + "&r=" + whereFrom() : "");
 
   // which parts of the home page are read: a section counts once, when it is in the middle part of the window

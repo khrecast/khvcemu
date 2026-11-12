@@ -58,7 +58,8 @@ nav a:hover { color: #fff; }
 
 section { padding: 44px 0; }
 h2, h1.eyebrow { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
-h3.big { font-size: clamp(24px, 3.4vw, 32px); margin: 0 0 14px; line-height: 1.2; }
+h3.big, h2.big, h1.big { font-size: clamp(24px, 3.4vw, 32px); margin: 0 0 14px; line-height: 1.2; }
+h2.big { letter-spacing: normal; text-transform: none; color: inherit; }   /* an h2 that looks like h3.big (android.html) */
 p { margin: 0 0 14px; }
 .lead { color: #c9d7ea; max-width: 760px; }
 

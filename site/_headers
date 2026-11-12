@@ -1,0 +1,22 @@
+# Cloudflare response headers for the static site (Workers static assets read this file; it is not served).
+# Not used for /links.js, /site.js, /site.css or /SHA256SUMS.txt: they keep Cloudflare's default
+# (max-age=0, must-revalidate), so a deploy reaches visitors at once.
+
+# Every page and file: basic browser safety. No includeSubDomains or preload in HSTS, so other
+# khrecast.com hosts are not tied to it.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000
+
+# Pictures and video: cached a day, then refreshed in the background. Never "immutable": the file names
+# carry no version, and pictures are replaced in place.
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Fonts change almost never: cached 30 days. The "!" line drops the /assets/* value, so the two don't add up.
+/assets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000

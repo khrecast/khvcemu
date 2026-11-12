@@ -11,6 +11,11 @@
   (`android/tools/build_unicorn_docker.py`) instead of Termux for the x86_64 build. On the S23 the speed matches 3.12.
   The credits list every program the apps carry, and `KH-ReCast-sources.zip` offers the source code of the GPL and LGPL ones.
   The website has a second Android card and a second download counter (`dl:androidX64`, live after the server is deployed).
+- **The website is ready for search engines and link previews.** Every page has its own title, description and
+  one address, and www.khrecast.com now goes to khrecast.com, so searches find one copy of each page. A link
+  shared on Discord, Reddit, X or Bluesky shows a picture, a title and a description. The site also has a sitemap,
+  a robots.txt, a "That page isn't here" page with the site's menu for mistyped addresses, and caching and
+  safety headers. Live once the site and the new www redirect (`site-deploy/www/`) are deployed.
 
 ### Changed
 - **Smaller installers with our own small ffmpeg.** The Windows, Mac and Linux installers used to carry full ffmpeg

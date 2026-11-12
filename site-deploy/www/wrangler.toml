@@ -1,0 +1,13 @@
+# Redirect-only Worker: www.khrecast.com -> khrecast.com, same path and query (see worker.js). The site itself is
+# ../wrangler.toml. Deploy this right after a site deploy that no longer lists www.khrecast.com, so the custom
+# domain moves from the site's Worker to this one with only a short gap:
+#
+#   cd site-deploy && npx --prefix ../server wrangler deploy --config wrangler.toml
+#   cd site-deploy/www && npx --prefix ../../server wrangler deploy --config wrangler.toml
+name = "khrecast-site-www"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+routes = [
+  { pattern = "www.khrecast.com", custom_domain = true },
+]

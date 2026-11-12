@@ -3,15 +3,22 @@
 #
 #   cd site-deploy && npx --prefix ../server wrangler deploy --config wrangler.toml
 #
+# www.khrecast.com is not served here: the separate Worker in www/ redirects it to khrecast.com. Deploy it right
+# after this site's deploy (the first time, so the www custom domain moves over with only a short gap):
+#
+#   cd site-deploy/www && npx --prefix ../../server wrangler deploy --config wrangler.toml
+#
 # The site is public. Until launch it sat behind a password splash page (gate.js, kept here with its tests).
 # To close it again: add `main = "gate.js"`, a `[vars]` block with `GATE = "on"`, and `binding = "ASSETS"` and
 # `run_worker_first = true` under the assets block, set the Worker secret SITE_PASSWORD (see gate.js), then deploy.
+#
+# Addresses that aren't a file in site/ get site/404.html with a 404 status (not_found_handling below).
 name = "khrecast-site"
 compatibility_date = "2025-09-01"
 routes = [
   { pattern = "khrecast.com", custom_domain = true },
-  { pattern = "www.khrecast.com", custom_domain = true },
 ]
 
 [assets]
 directory = "../site"
+not_found_handling = "404-page"
