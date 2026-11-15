@@ -486,6 +486,10 @@ Goal: sound on the phone, and find out why the game ran at 10 fps with the CPU n
   `android/app/src/main/res/drawable-nodpi/menu_*.png`); the font file itself stays out of the repository, as before, and
   `tests/test_android_assets.py` fails if the Android copies drift from the originals. Televo's credit (README,
   `docs/CREDITS.md`) now says the app's menu names too; the website's credit said so too once the app was public (2026-11-02).
+- Spacing (2026-11-14): the font runs some letters together (l and a, t and i, l and e), so the menu labels are drawn
+  letter by letter with a 1-pixel gap and a 3-pixel word space (`gap=1, word=3`); the first-run question's `style_` labels
+  keep `gap=2`. The labels grew under 10% (the most, "Start at a world", 188 to 204 px): the widest, "Put the controls back to the default" (446 px), may drop from 3x to
+  2x on a phone about 1440 px wide (`Labels.picture` steps the scale down until it fits).
 - `Labels.java` scales a label by a whole number (about 20 to 26 dp tall) with no smoothing, so the pixels stay crisp; a
   picture button is a normal Button with the picture on top (the button is raised, so the picture has a higher elevation).
 - **Buttons restyled (same day):** the picture labels are bigger (a whole-number scale of 3, about 30 dp tall, up from 2) and

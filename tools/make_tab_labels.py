@@ -106,12 +106,13 @@ def _mask(font, text: str) -> np.ndarray:
     return np.asarray(a) > 0
 
 
-def _spaced_mask(font, text: str, gap: int) -> np.ndarray:
-    """The text letter by letter with `gap` empty columns between them (the font draws some pairs, such as l and k, touching)."""
+def _spaced_mask(font, text: str, gap: int, word: int = 0) -> np.ndarray:
+    """The text letter by letter with `gap` empty columns between them (the font draws some pairs, such as l and k, touching).
+    A space is `word` columns plus the gap on each side (4 + gap when `word` is 0)."""
     parts = []
     for ch in text:
         if ch == " ":
-            parts.append(np.zeros((1, 4 + gap), bool))
+            parts.append(np.zeros((1, word or 4 + gap), bool))
         else:
             m = _mask(font, ch)
             if m.any():
@@ -124,8 +125,8 @@ def _spaced_mask(font, text: str, gap: int) -> np.ndarray:
     return np.hstack(cells[:-1])                                          # (no gap after the last letter)
 
 
-def render(font, text: str, selected: bool, gap: int = 0, colors=None, zoom: int = ZOOM) -> pygame.Surface:
-    mask = np.pad(_spaced_mask(font, text, gap) if gap else _mask(font, text), 1)
+def render(font, text: str, selected: bool, gap: int = 0, colors=None, zoom: int = ZOOM, word: int = 0) -> pygame.Surface:
+    mask = np.pad(_spaced_mask(font, text, gap, word) if gap else _mask(font, text), 1)
     if colors:                         # the website's labels: their own top and bottom colors
         rgba = silver(mask, *colors)
     elif selected:                     # bright silver on the blue selected tab
@@ -205,7 +206,13 @@ def main(font_path: str = FONT, site_only: bool = False):
     os.makedirs(MENU_OUT, exist_ok=True)
     for key, text in MENU_LABELS.items():
         path = os.path.join(MENU_OUT, f"{key}.png")
-        pygame.image.save(render(font, text, True, gap=2 if key.startswith("style_") else 1 if key.startswith("w_") else 0), path)
+        # a pixel between letters so pairs the font draws touching (l and a, t and i, l and e) stay apart, and a narrow
+        # word space so the name grows only a little (under 10%); the first-run question keeps its wider spacing
+        if key.startswith("style_"):
+            img = render(font, text, True, gap=2)
+        else:
+            img = render(font, text, True, gap=1, word=3)
+        pygame.image.save(img, path)
         if os.path.isdir(ANDROID_RES):
             shutil.copyfile(path, os.path.join(ANDROID_RES, f"menu_{key}.png"))
     make_atlas(font)

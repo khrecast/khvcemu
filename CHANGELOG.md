@@ -23,6 +23,11 @@
   the project's own FFmpeg 9.0.2 build with only what Re:Cast uses (the game's sound effects and players' recordings in
   WAV, FLAC, MP3, Ogg, Opus, AAC/M4A, ALAC, AIFF, WMA and WavPack), under the LGPL and with no extra libraries, so the FFmpeg source
   tarball is its complete source and the installers shrink. `python -I tools/build_ffmpeg.py` builds all six.
+- **Android: the menu names are easier to read.** The names on the app's buttons and headings (Play from the title
+  screen, Game files, Start at a world...) are drawn in the Kingdom Hearts menu font, which runs some letters together
+  (the l and a of "Play", the t and i of "title", the l and e of "files"). They now have a pixel between letters and a
+  narrower space between words, so they are less than 10% wider than before (`tools/make_tab_labels.py`). The desktop
+  launcher's tabs, the website menu and the first-run question are unchanged.
 
 ### Fixed
 - **Starting at the Castle: the first drawbridge can be crossed.** The drawbridge only drops to magic, but the
