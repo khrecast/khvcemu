@@ -110,7 +110,9 @@ class PageHeadTests(unittest.TestCase):
         for name in PAGES:
             with self.subTest(name):
                 p = parse(name)
-                self.assertTrue(p.title and len(p.title) < 60, p.title)
+                # under 80: Google shows about 60 characters; the owner chose a longer home title that is cut off there
+                # ("... with sound on Android & PC | Re:Cast"), with the words that matter first
+                self.assertTrue(p.title and len(p.title) < 80, p.title)
                 desc = p.meta.get("description")
                 self.assertTrue(desc and len(desc) < 160, desc)
 
