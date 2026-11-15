@@ -152,37 +152,19 @@ final class Settings {
     }
 
     /**
-     * The owner's arrangement of layout B (two thumbs) in portrait: for each group (0 forward and back, 1 Action,
-     * 2 Magic, 3 Status, 4 to 6 the softkeys, 7 turn) how far from the layout's own place (as a fraction of the screen's width and
-     * height) and how much bigger or smaller. Worked out from a screenshot of the arrangement on the S23 Ultra (about 2 px accurate there) and then tidied: the two pairs share a bottom edge, Magic and Status share a column, Status is level with the turn keys, Action is centered over them, and the side margins match;
-     * a control the player moved keeps the player's own place, and "Put the controls back" returns to these.
-     */
-    private static final float[][] TWO_THUMB_PORTRAIT = {
-            {-0.0787f, -0.0663f, 1.555f},     // 0 the forward key: at the left, bigger, above the back key
-            {-0.0185f, -0.0039f, 0.975f},     // 1 Action: centered over the turn keys
-            {0.2426f, 0.0281f, 1.411f},       // 2 Magic: in the middle, level with Action, in the same column as Status
-            {0.0722f, 0.1438f, 1.000f},       // 3 Status: below Magic, level with the turn keys
-            {0f, 0f, 1f}, {0f, 0f, 1f}, {0f, 0f, 1f},
-            {-0.0787f, -0.0269f, 1.555f},     // 7 the back key: under the forward key, the same bottom edge as the turn keys
-            {-0.0497f, -0.0233f, 1.411f},     // 8 turn left
-            {0.0127f, -0.0233f, 1.411f},      // 9 turn right: the same margin from the right edge as the forward/back keys from the left
-    };
-
-    /**
-     * The key part for where controls were put: the orientation, and "4" for layout A and "3" for layout B (each has its own places; "2" was
-     * B's first version, in which the arrows moved in two pairs, so those saved places are not read any more); the d-pad has none.
+     * The key part for where controls were put: the orientation, and "5" for layout A and "6" for layout B (each has its own places);
+     * the d-pad has none.
      */
     private static String place(boolean landscape, int layout) {
-        return (landscape ? "land" : "port") + (layout == LAYOUT_CROSS ? "4" : layout == LAYOUT_TWO_THUMB ? "3" : "");
+        // "5" and "6": A and B moved to lined-up grids (2026-11-15), so places saved against the old defaults ("4" for A, "3" for B;
+        // "2" was B's first version) are not read any more: they would land in the wrong spots
+        return (landscape ? "land" : "port") + (layout == LAYOUT_CROSS ? "5" : layout == LAYOUT_TWO_THUMB ? "6" : "");
     }
 
     /** Where the player moved a group of touch controls, as a fraction of the screen's width and height from the default
      *  place; kept apart for portrait and landscape. */
     static float[] controlOffset(Context c, boolean landscape, int layout, int group) {
         String key = "ctl2_" + place(landscape, layout) + "_" + group;
-        if (layout == LAYOUT_TWO_THUMB && !landscape && !prefs(c).contains(key) && group < TWO_THUMB_PORTRAIT.length) {
-            return new float[]{TWO_THUMB_PORTRAIT[group][0], TWO_THUMB_PORTRAIT[group][1]};
-        }
         String v = prefs(c).getString(key, "");
         String[] parts = v.split(",");
         try {
@@ -205,10 +187,6 @@ final class Settings {
 
     /** How much bigger (above 1) or smaller (below 1) the player made a control; 1 is the default size. */
     static float controlScale(Context c, boolean landscape, int layout, int group) {
-        if (layout == LAYOUT_TWO_THUMB && !landscape && group < TWO_THUMB_PORTRAIT.length
-                && !prefs(c).contains("ctlscale_" + place(landscape, layout) + "_" + group)) {
-            return TWO_THUMB_PORTRAIT[group][2];
-        }
         try {
             float v = Float.parseFloat(prefs(c).getString("ctlscale_" + place(landscape, layout) + "_" + group, "1"));
             if (Float.isFinite(v)) {
@@ -228,7 +206,7 @@ final class Settings {
     /** Puts every touch control back where it started (both orientations, both layouts). */
     static void resetControls(Context c) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (String o : new String[]{"port", "land", "port2", "land2", "port3", "land3", "port4", "land4"}) {
+        for (String o : new String[]{"port", "land", "port2", "land2", "port3", "land3", "port4", "land4", "land5", "land6", "port5", "port6"}) {
             for (int g = 0; g < CONTROL_GROUPS; g++) {
                 e.remove("ctl2_" + o + "_" + g);
                 e.remove("ctlscale_" + o + "_" + g);

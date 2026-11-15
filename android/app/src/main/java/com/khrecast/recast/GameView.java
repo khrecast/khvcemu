@@ -73,7 +73,6 @@ public class GameView extends View {
     // the two-thumb layout: four arrow keys, each a control of its own (groups 0, 7, 8 and 9)
     private int layoutMode = Settings.LAYOUT_CROSS;
     private boolean twoThumb = true;               // the arrow keys are four controls of their own (layouts A and B); false: the d-pad (C)
-    private float areaTReal;                       // the top of the room under the softkeys as the real picture leaves it (layout A fills it)
     private final RectF upR = new RectF(), downR = new RectF(), leftR = new RectF(), rightR = new RectF();
     private float colL0, colL1, colR0, colR1, areaT, areaB;                 // the room the controls have: two columns and their height
     private volatile boolean editing;
@@ -565,7 +564,6 @@ public class GameView extends View {
         colR0 = gxFit + gwFit;
         colR1 = right;
         areaT = areaTop;
-        areaTReal = areaTop;                                                // (the picture size does not change this sideways)
         areaB = areaBottom;
         padR = Math.min(leftW * 0.44f, area * 0.46f);
         padX = lc;
@@ -622,55 +620,105 @@ public class GameView extends View {
         applyOffsets(w, h);
     }
 
+    // Layouts A and B put their controls on grids of equal square cells, so every control lines up in rows and columns with the
+    // ones beside it. Sideways there are two grids of 3 x 3 cells, one at each side of the picture, the same size and in the same
+    // rows; upright there is one grid across the room under the softkeys. An arrow key fills most of its cell, Magic and Status are
+    // round in theirs, and Action is bigger than its cell (no control is next to it on its row or column). The grids replaced the
+    // first layouts on 2026-11-15 (A sideways had everything at the right; the others were small and not lined up).
+    private static final float GRID_KEY = 0.88f, GRID_ROUND = 0.40f, GRID_ACTION = 0.58f;
+    private float gridC, gridLX, gridRX, gridY;          // the cell size, the left edges of the (two) grids, and their top
+
     /**
-     * Layout A, the cross: Action in the middle with an arrow key straight above, below, left and right of it (all the same distance and
-     * size) and Magic and Status in the bottom corners, level with the down key. It is worked out from the room under the softkeys, so
-     * it is the same shape at every picture size and screen size: Action's radius is a sixth of the height it needs (the keys are
-     * 1.85 radii wide, 2.2 radii from the middle; Magic and Status 0.72 radii, 2.5 radii out), capped by the width. In portrait it is centered
-     * on the screen; sideways it sits in the right-hand column.
+     * Layout A, the cross. Sideways: the arrows in a cross on the left grid, Action in the middle of the right grid with Magic and
+     * Status at its lower corners, level with the down key. Upright: one grid of 5 x 3 cells, the cross in the left three columns, and
+     * in the right two Magic and Status in the bottom row (level with the down key) with Action big over the two rows above them.
      */
     private void layoutCross() {
-        boolean landscape = getWidth() > getHeight();
-        float x0 = landscape ? colR0 : colL0, x1 = colR1;
-        float aT = areaTReal, aB = areaB, cw = Math.max(1f, x1 - x0), ch = Math.max(1f, aB - aT);
-        float ra = Math.min(ch / 6.25f, cw * 0.98f / 6.44f);
-        float cx = (x0 + x1) / 2f, cy = (aT + aB) / 2f;
-        float key = ra * 1.85f, d = ra * 2.2f, ms = ra * 0.72f, mx = ra * 2.5f;
-        setCircle(buttons.get(3), cx, cy, ra);                              // Action
-        upR.set(cx - key / 2f, cy - d - key / 2f, cx + key / 2f, cy - d + key / 2f);
-        downR.set(cx - key / 2f, cy + d - key / 2f, cx + key / 2f, cy + d + key / 2f);
-        leftR.set(cx - d - key / 2f, cy - key / 2f, cx - d + key / 2f, cy + key / 2f);
-        rightR.set(cx + d - key / 2f, cy - key / 2f, cx + d + key / 2f, cy + key / 2f);
-        setCircle(buttons.get(4), cx - mx, cy + d, ms);                     // Magic
-        setCircle(buttons.get(5), cx + mx, cy + d, ms);                     // Status
+        if (getWidth() > getHeight()) {
+            landscapeGrid();
+            float key = gridC * GRID_KEY;
+            cellRect(upR, false, 1, 0, key, key);
+            cellRect(leftR, false, 0, 1, key, key);
+            cellRect(rightR, false, 2, 1, key, key);
+            cellRect(downR, false, 1, 2, key, key);
+            setCircle(buttons.get(3), cellX(true, 1), cellY(1), gridC * GRID_ACTION);      // Action
+            setCircle(buttons.get(4), cellX(true, 0), cellY(2), gridC * GRID_ROUND);       // Magic
+            setCircle(buttons.get(5), cellX(true, 2), cellY(2), gridC * GRID_ROUND);       // Status
+            return;
+        }
+        portraitGrid(5, 3);
+        float key = gridC * 0.98f;                      // (the arrows only meet at their corners in a cross, so they can nearly fill the cell)
+        cellRect(upR, false, 1, 0, key, key);
+        cellRect(leftR, false, 0, 1, key, key);
+        cellRect(rightR, false, 2, 1, key, key);
+        cellRect(downR, false, 1, 2, key, key);
+        setCircle(buttons.get(3), gridLX + 4f * gridC, gridY + gridC, gridC * 0.86f);      // Action, over Magic and Status
+        setCircle(buttons.get(4), cellX(false, 3), cellY(2), gridC * GRID_ROUND);          // Magic
+        setCircle(buttons.get(5), cellX(false, 4), cellY(2), gridC * GRID_ROUND);          // Status
     }
 
     /**
-     * The two-thumb places: the left column holds Magic and Status in a row with the forward and back keys under them, the right column
-     * Action with the turn keys under it. Everything is kept apart so that each thumb has its own keys and neither has to turn and
-     * move at once.
+     * Layout B, two thumbs: each thumb has its own keys, so neither has to turn and move at once. Sideways: the left grid holds Magic
+     * and Status in its top corners with the forward and back keys under each other in its middle column; the right grid Action in its
+     * middle with the turn keys in its bottom corners, level with the back key. Upright: one grid of 4 x 2 cells, forward over back and
+     * Magic over Status for the left thumb, Action over the two turn keys for the right.
      */
     private void layoutTwoThumb() {
+        float key;
+        if (getWidth() > getHeight()) {
+            landscapeGrid();
+            key = gridC * GRID_KEY;
+            setCircle(buttons.get(4), cellX(false, 0), cellY(0), gridC * GRID_ROUND);      // Magic
+            setCircle(buttons.get(5), cellX(false, 2), cellY(0), gridC * GRID_ROUND);      // Status
+            cellRect(upR, false, 1, 1, key, key);
+            cellRect(downR, false, 1, 2, key, key);
+            setCircle(buttons.get(3), cellX(true, 1), cellY(1), gridC * GRID_ACTION);      // Action
+            cellRect(leftR, true, 0, 2, key, key);
+            cellRect(rightR, true, 2, 2, key, key);
+            return;
+        }
+        portraitGrid(4, 2);
+        key = gridC * GRID_KEY;
+        cellRect(upR, false, 0, 0, key, key);
+        cellRect(downR, false, 0, 1, key, key);
+        setCircle(buttons.get(4), cellX(false, 1), cellY(0), gridC * GRID_ROUND);          // Magic
+        setCircle(buttons.get(5), cellX(false, 1), cellY(1), gridC * GRID_ROUND);          // Status
+        setCircle(buttons.get(3), gridLX + 3f * gridC, cellY(0), gridC * 0.55f);           // Action, over the middle of the turn pair
+                                                                                            // (0.55: clear of the turn keys' corners)
+        cellRect(leftR, false, 2, 1, key, key);
+        cellRect(rightR, false, 3, 1, key, key);
+    }
+
+    /** Works out the two sideways grids: as big as the narrower side and the room under the softkeys allow, at the bottom of it. */
+    private void landscapeGrid() {
         float cwL = colL1 - colL0, cwR = colR1 - colR0, ch = areaB - areaT;
-        float narrow = Math.max(1f, Math.min(cwL, cwR));
-        final float bigger = 1.18f;                                         // all of these were made about 18 percent bigger after a first try
-        float rs = Math.min(narrow * 0.17f, ch * 0.12f) * bigger;           // Magic and Status
-        float bs = Math.min(narrow * 0.30f, ch * 0.22f) * bigger;           // one arrow key
-        float ra = Math.min(cwR * 0.26f, ch * 0.24f) * bigger;              // Action
-        float gap = bs * 0.12f;
-        float lcx = (colL0 + colL1) / 2f, rcx = (colR0 + colR1) / 2f;
-        float rowY = areaT + rs + ch * 0.04f;
-        setCircle(buttons.get(4), lcx - rs * 1.15f, rowY, rs);              // Magic
-        setCircle(buttons.get(5), lcx + rs * 1.15f, rowY, rs);              // Status
-        setCircle(buttons.get(3), rcx, areaT + ra + ch * 0.03f, ra);        // Action
-        // the arrow keys start as two pairs (the forward/back pair at the left, the turn pair at the right, both on the bottom edge of
-        // the room); each key is then moved and sized on its own like every other control
-        float pairH = 2 * bs + gap, gm = pairH * 0.06f, hm = (pairH - gm) / 2f;
-        upR.set(lcx - bs / 2f, areaB - pairH, lcx + bs / 2f, areaB - pairH + hm);
-        downR.set(lcx - bs / 2f, areaB - hm, lcx + bs / 2f, areaB);
-        float gt = pairH * 0.06f, wt = (pairH - gt) / 2f;
-        leftR.set(rcx - pairH / 2f, areaB - bs, rcx - pairH / 2f + wt, areaB);
-        rightR.set(rcx + pairH / 2f - wt, areaB - bs, rcx + pairH / 2f, areaB);
+        gridC = Math.max(1f, Math.min(Math.min(cwL, cwR) * 0.94f, ch) / 3f);
+        gridLX = (colL0 + colL1) / 2f - 1.5f * gridC;
+        gridRX = (colR0 + colR1) / 2f - 1.5f * gridC;
+        gridY = areaB - 3f * gridC;
+    }
+
+    /** Works out the upright grid of cols x rows cells across the room under the softkeys, at the bottom of it (cellX(false, ...)). */
+    private void portraitGrid(int cols, int rows) {
+        float cw = colR1 - colL0, ch = areaB - areaT;
+        gridC = Math.max(1f, Math.min(cw * 0.94f / cols, ch / rows));
+        gridLX = (colL0 + colR1) / 2f - cols / 2f * gridC;
+        gridRX = gridLX;
+        gridY = areaB - rows * gridC;
+    }
+
+    private float cellX(boolean right, int col) {
+        return (right ? gridRX : gridLX) + (col + 0.5f) * gridC;
+    }
+
+    private float cellY(int row) {
+        return gridY + (row + 0.5f) * gridC;
+    }
+
+    /** Sets r to a w x h box centered in a grid cell. */
+    private void cellRect(RectF r, boolean right, int col, int row, float w, float h) {
+        float cx = cellX(right, col), cy = cellY(row);
+        r.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
     }
 
     /** Groups 7 to 9 (the back key and the two turn keys) exist only in the two-thumb layout. */
@@ -984,7 +1032,6 @@ public class GameView extends View {
         colR0 = left + width / 2f;
         colR1 = right;
         areaT = areaTop;
-        areaTReal = softTop + soft + free * 0.012f;                         // the room the real picture's softkeys leave
         areaB = areaBottom;
         padR = Math.min(width * 0.24f, area * 0.46f);
         padX = left + width * 0.27f;

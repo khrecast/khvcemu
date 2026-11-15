@@ -1661,3 +1661,22 @@ A physical arm64 phone with Developer options and USB debugging on is required f
 - Both APKs were built the same day from the same wheels, so they carry the same numpy and Pillow; Chaquopy resolves package versions per ABI, so check that again if the two are ever built apart.
 - `android/tools/make_android_zip.py` packs each zip (APK, `KH-ReCast-game/`, README): `dist/KH-ReCast-Android.zip` (arm64, phones) and `dist/KH-ReCast-Android-x86_64.zip` (Chromebooks, emulators).
 - Run so far: the x86_64 release installed and opened to the first screen on the 16 KB emulator. Not yet run: the arm64 release on the S23 (it would update the owner's signed 0.1.0 in place, so it waits for their say-so), and a full game run from the release APKs (the release is not debuggable, so the debug build's `run-as` setup does not apply).
+
+## Touch layouts A and B on grids (2026-11-15; built and shown on the emulator, not on a phone)
+
+- The owner asked for the sideways default to have the arrows on the left (layout A put everything in the right-hand column)
+  and for A and B to be bigger, less bunched and lined up. `GameView.layoutCross` and `layoutTwoThumb` now place every control
+  on grids of equal square cells: sideways two 3 x 3 grids, one at each side of the picture, the same size and in the same rows
+  (`landscapeGrid`); upright one grid across the room under the softkeys (`portraitGrid`: 5 x 3 for A, 4 x 2 for B). Arrow
+  keys fill 88% of a cell (98% in upright A, where the cross's keys only meet at their corners), Magic and Status are circles of
+  0.40 cells, Action 0.58 (0.86 in upright A, over two rows; 0.55 in upright B, which keeps it clear of the turn keys' corners;
+  it still reaches about 0.05 cells above the grid, into the margin under the softkeys). Layout C (the d-pad with Magic and Status as "ears") is untouched.
+- Saved places are offsets from the defaults, so A and B read new keys (`ctl2_land5`, `port5` for A; `land6`, `port6` for B) and
+  start again from the new places; "Put the controls back" clears the new keys too. The owner's upright B arrangement
+  (`TWO_THUMB_PORTRAIT`) and the old layout code were removed.
+- Shown to the owner as emulator screenshots (16 KB AVD, 1080 x 2400) and approved, with upright A's arrows made bigger on request.
+- Emulator trap: on this Android 17 image, `settings put system user_rotation` does not turn the screen and starting the app
+  restores the last rotation; lock it after the app has started: `adb shell wm user-rotation lock 0|1`.
+- Not checked: a real phone, other screen shapes (a tablet, a Chromebook window), the editor dragging the new controls.
+  The website's Android pictures and captions (`site/android.html`, `site/assets/android_*.webp`) show the old layouts; they
+  describe the released 0.2.0, so retake them when this ships.

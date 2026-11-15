@@ -23,6 +23,14 @@
   the project's own FFmpeg 9.0.2 build with only what Re:Cast uses (the game's sound effects and players' recordings in
   WAV, FLAC, MP3, Ogg, Opus, AAC/M4A, ALAC, AIFF, WMA and WavPack), under the LGPL and with no extra libraries, so the FFmpeg source
   tarball is its complete source and the installers shrink. `python -I tools/build_ffmpeg.py` builds all six.
+- **Android: touch layouts A and B line up on a grid, with the arrows on the left when sideways.** Sideways, layout A used to
+  put everything, arrows included, at the right of the picture; now the arrows are at the left and Action, Magic and Status at
+  the right. Both A and B, upright and sideways, now place their controls on grids of equal square cells, so the keys are
+  bigger and every one lines up with its neighbors. Sideways: A has the arrow cross at the left and Action with Magic and Status
+  at its lower corners at the right; B has Magic and Status over forward and back at the left and Action over the turn keys at
+  the right. Upright: A has the cross at the left with a big Action over Magic and Status at the right; B has two rows, forward
+  over back, Magic over Status, and Action over the turn keys. Layout C (the d-pad) is unchanged. Controls a player had moved
+  or resized in A or B start again from the new places (old positions were relative to the old defaults).
 - **Android: the menu names are easier to read.** The names on the app's buttons and headings (Play from the title
   screen, Game files, Start at a world...) are drawn in the Kingdom Hearts menu font, which runs some letters together
   (the l and a of "Play", the t and i of "title", the l and e of "files"). They now have a pixel between letters and a
