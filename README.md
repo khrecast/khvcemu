@@ -275,9 +275,11 @@ python -m khvcemu path/to/kh_dump --start agrabah     # then choose "Load Game"
 `--start island|agrabah|castle` copies the dump's `savegame(<world>).dat` into
 place as `savegame.dat`, so **Load Game** starts that world. **It replaces your
 current save**, so only use it to jump to a world's start; to continue where you
-left off, run without `--start` and choose **Load Game**. Your saves and
-settings go to `~/.khvcemu/<dump folder name>/files/`. The dump itself is never
-modified.
+left off, run without `--start` and choose **Load Game**. Sora starts with the
+spells the earlier worlds give (Blizzard in Agrabah; Blizzard and Fire at the
+Castle, whose first drawbridge only drops to magic), which the dump's Castle save
+leaves out. Your saves and settings go to `~/.khvcemu/<dump folder name>/files/`.
+The dump itself is never modified.
 
 That folder is named after the game folder, so renaming or moving the game
 folder would point khvcemu at an empty one. If it finds no saves there but
@@ -292,7 +294,7 @@ copies the old file to `~/.khvcemu/<dump folder name>/save_backups/` as
 `<name>.<date>-<time>.bak` (the newest 30 per file are kept). To restore one,
 copy it over the file in `files/` as `savegame.dat` while khvcemu is closed.
 `--start` also prints a warning when it replaces a save that has progress.
-The game's own saves are small (stats, a progress code and the world name),
+The game's own saves are small (stats, the spells Sora has and the world name),
 and it only writes them at save points and when a world ends, so Load Game
 returns you to the last save point rather than the exact spot you left.
 

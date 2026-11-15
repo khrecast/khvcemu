@@ -877,6 +877,36 @@ class SaveBackupTests(unittest.TestCase):
             self.assertEqual(open(os.path.join(data, "save_backups", kept[0]), "rb").read(), b"REAL-PROGRESS")
             self.assertTrue(any("WARNING" in m for m in emu.logs))
 
+    def test_starting_saves_carry_the_earlier_worlds_spells(self):
+        """The dump's Castle save has no spells (0001), so the Castle's drawbridge, which only drops to magic, could
+        not be crossed when starting there. Starting at a world gives the spells the earlier worlds hand out."""
+        from khvcemu import chapters
+
+        class FakeEmu:
+            def __init__(self, root, data):
+                self.game_root, self.data_dir, self.logs = root, data, []
+            def log(self, m):
+                self.logs.append(m)
+
+        stats = bytes(0x30)
+        castle = stats + b"0001castle\x00\x0001H\x00\x00\x00"           # the dump's Castle save, shortened
+        agrabah = stats + b"0101agrabah\x00\x0001\x00\x00\x00\x00"
+        island = stats + b"0001island\x00\x0000\x00\x00"
+        self.assertEqual(chapters.starting_save("castle", castle), stats + b"1101castle\x00\x0001H\x00\x00\x00")
+        self.assertEqual(chapters.starting_save("agrabah", agrabah), agrabah)      # already has Blizzard
+        self.assertEqual(chapters.starting_save("island", island), island)         # nothing found before the Island
+        self.assertEqual(chapters.starting_save("castle", b"not a save"), b"not a save")
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as data:
+            open(os.path.join(root, "savegame(maleficient).dat"), "wb").write(castle)
+            open(os.path.join(root, "savegame(agrabah).dat"), "wb").write(agrabah)
+            emu = FakeEmu(root, data)
+            target = os.path.join(data, "files", "savegame.dat")
+            chapters.install_save(emu, "castle")
+            self.assertTrue(open(target, "rb").read().startswith(stats + b"1101castle\x00"))
+            chapters.install_save(emu, "agrabah")              # the fixed Castle copy is not "real progress"
+            self.assertEqual(self._backups(data), [])
+            self.assertFalse(any("WARNING" in m for m in emu.logs))
+
 
 class LeaderboardTests(unittest.TestCase):
     """The offline score table answers in the format kh.mod's parser expects."""

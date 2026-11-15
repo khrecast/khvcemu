@@ -25,6 +25,12 @@
   tarball is its complete source and the installers shrink. `python -I tools/build_ffmpeg.py` builds all six.
 
 ### Fixed
+- **Starting at the Castle: the first drawbridge can be crossed.** The drawbridge only drops to magic, but the
+  dump's Castle starting save gives Sora no spells, so "Start at a world" (and `--start castle`) left you stuck
+  there; a full playthrough was fine because Sora arrives with Blizzard and Fire. The four characters before the
+  world name in `savegame.dat` turned out to be spells, not a progress code ("1101": Fire and Blizzard), and
+  starting at a world now gives the spells the earlier worlds hand out (`chapters.starting_save`). The Island and
+  Agrabah saves were already right.
 - **The two Wonderland screenshots were WebP files named .png.** pygame reads either, but a Pillow without WebP support (the
   Android app's) could not, so they are now real PNG files with identical pixels. A test checks every `.png` in the assets.
 

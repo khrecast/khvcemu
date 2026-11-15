@@ -2,8 +2,8 @@
 
 How the real game moves between worlds (read from kh.mod):
   * savegame.dat holds Sora's stats plus the *name of the current world*
-    ("island", "wonderland", "agrabah", "castle"); a 4-digit progress code
-    precedes it.
+    ("island", "wonderland", "agrabah", "castle"); four "0"/"1" characters
+    before it are spells Sora has (see SPELL_CHARS).
   * Every world's assets (.m3g scenes, .pmd/.mid audio) sit in the game's
     own folder. The phone only ever had one episode installed; finishing a
     world made the game download the next episode's files from
@@ -60,12 +60,33 @@ def save_world(data: bytes) -> Optional[str]:
     return None
 
 
+# The four characters right before the world's name in savegame.dat ("0101agrabah") are spells Sora has, "0" or "1"
+# each: the first is Fire and the second Blizzard (seen by making the game run `adjustValue FIRE 1` or
+# `adjustValue BLIZZARD 1` and autosave: 0001 became 1001 or 0101). What the last two mean is not known.
+SPELL_CHARS = {"fire": 0, "blizzard": 1}
+# The spells a world's starting save should carry, the ones the earlier worlds give: Blizzard on the Island
+# (island_top.m3g), Fire in Agrabah (agrabah_housing.m3g). The dump's Castle save has neither ("0001"), so the
+# Castle's first drawbridge, which only drops to magic, could not be crossed when starting at the Castle.
+START_SPELLS = {"agrabah": ("blizzard",), "castle": ("blizzard", "fire")}
+
+
+def starting_save(world: str, data: bytes) -> bytes:
+    """A world's starting save with the spells the earlier worlds would have given (see START_SPELLS)."""
+    m = re.search(rb"([01]{4})" + re.escape(world.encode()) + rb"\x00", data)
+    if not m:
+        return data
+    code = bytearray(m.group(1))
+    for spell in START_SPELLS.get(world, ()):
+        code[SPELL_CHARS[spell]] = ord("1")
+    return data[:m.start(1)] + bytes(code) + data[m.end(1):]
+
+
 def install_save(emu, world: str) -> str:
     world = ALIASES.get(world.lower(), world.lower())
     saves = find_save_files(emu.game_root)
     if world not in saves:
         raise SystemExit(f"no save for '{world}' found; available: {', '.join(sorted(saves)) or 'none'}")
-    data = open(saves[world], "rb").read()
+    data = starting_save(world, open(saves[world], "rb").read())
     overlay = os.path.join(emu.data_dir, "files")
     os.makedirs(overlay, exist_ok=True)
     target = os.path.join(overlay, "savegame.dat")
@@ -73,6 +94,7 @@ def install_save(emu, world: str) -> str:
         with open(target, "rb") as f:
             current = f.read()
         stock = [open(p, "rb").read() for p in saves.values()]
+        stock += [starting_save(w, s) for w, s in zip(saves, stock)]     # also the fixed copies this function writes
         if current != data and current not in stock:
             # a real save with progress: keep a copy before replacing it
             kept = backup_progress_file(target, os.path.join(emu.data_dir, "save_backups"), emu.log)
