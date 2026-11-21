@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert";
-import worker, { reply, validLevel, validScore, validStats, MAX_SCORE, MAX_SCORES_PER_DAY, SITE_EVENTS } from "./worker.js";
+import worker, { reply, validLevel, validScore, validStats, MAX_SCORE, MAX_SCORES_PER_DAY, SITE_EVENTS, POST_COUNT_CEILING } from "./worker.js";
 import { ownerEmail } from "./feedback.js";
 
 // the database as it was before the Munny/EXP/level columns (what the live one is until migrated)
@@ -445,6 +445,56 @@ await check("no identity is stored with the counters, and a database without the
   assert.ok(!/secret|a=b|10\.9\.9\.9/.test(everything), "nothing from the request itself is kept");
   const old = env(OLD_SCHEMA);                              // the live database until migrate_002 is run
   assert.strictEqual((await hit(old, "view:home", {}, "GET", { query: "&o=mac", country: "US" })).status, 204, "the page is not hurt by a missing table");
+});
+
+await check("each score the game sends is counted by outcome and kind of device, with nothing about it kept", async () => {
+  const e = env();
+  const day = today();
+  const posts = () => Object.fromEntries(Object.entries(allCounts(e)).map(([k, v]) => [k.slice(11), v]));
+  await get(e, rank("island", 900, 700) + "&pl=android&vr=0.2.0", "7.7.7.7");          // stored
+  await get(e, rank("island", 905, 701) + "&pl=android", "7.7.7.7");                     // same address inside ten minutes
+  await get(e, rank("island", 900, 700) + "&pl=windows");                                // the same run again
+  await get(e, rank("island", 910, 120));                                                // shorter than the world's minimum
+  await get(e, "/disney/rank.php?uid=&aid=KH&lid=castle&s=52024&t=14&u1=1&u2=");         // no measured time
+  await get(e, rankStats("agrabah", 24005, 6, 240, 6));                                  // Munny and EXP that do not add up
+  await get(e, rank("nosuchworld", 1));                                                  // junk
+  assert.deepStrictEqual(posts(), {
+    "post:cooldown": 1, "post:dup": 1, "post:invalid": 1, "post:notime": 1, "post:ok": 1, "post:short": 1, "post:stats": 1,
+    "postdev:android": 2, "postdev:none": 4, "postdev:windows": 1,
+  });
+  assert.ok(Object.keys(allCounts(e)).every((k) => k.startsWith(day + " ")), "under today's date");
+  const everything = JSON.stringify(e.DB.prepare("SELECT * FROM site_stats").all().results);
+  assert.ok(!/7\.7\.7\.7|900|52024|0\.2\.0/.test(everything), "no address, score or version kept");
+  // the replies are what they were before the counting
+  assert.strictEqual((await get(e, rank("island", 1, 120))).body, "*r|ok|anon~|island~2");
+  assert.strictEqual((await get(e, rank("nosuchworld", 1))).body, "*r|invalidentry");
+  // a daily ceiling per name, and the device tally stops with it
+  e.DB.prepare("UPDATE site_stats SET n = ? WHERE name = 'post:short'").bind(POST_COUNT_CEILING).run();
+  await get(e, rank("island", 1, 120) + "&pl=mac");
+  assert.strictEqual(posts()["post:short"], POST_COUNT_CEILING);
+  assert.strictEqual(posts()["postdev:mac"], undefined);
+  // a database without the counters table still takes scores
+  const old = env(OLD_SCHEMA);
+  assert.strictEqual((await get(old, rank("island", 900, 700))).body, "*r|ok|anon~|island~1");
+  assert.strictEqual(old.DB.prepare("SELECT COUNT(*) AS n FROM scores").first().n, 1);
+});
+
+await check("a sent but unusable play time counts as too short, a missing one as no time; replays and the day's limit are counted", async () => {
+  const e = env();
+  const posts = () => Object.fromEntries(Object.entries(allCounts(e)).map(([k, v]) => [k.slice(11), v]));
+  const noPt = "/disney/rank.php?uid=&aid=KH&lid=island&s=900&t=55&u1=1&u2=";
+  for (const pt of ["0", "abc", "100000"]) await get(e, noPt + "&pt=" + pt);
+  await get(e, noPt + "&pt=");
+  await get(e, noPt);
+  assert.deepStrictEqual(posts(), { "post:notime": 2, "post:short": 3, "postdev:none": 5 });
+  await get(e, rank("island", 900, 700));                                                // stored
+  await get(e, rank("island", 950, 700));                                                // another score, the same time: a replay
+  for (let i = 0; i < MAX_SCORES_PER_DAY; i++) {
+    e.DB.prepare("INSERT INTO scores (posted, aid, lid, score, secs) VALUES (?, 'KH', 'castle', ?, ?)").bind(Math.floor(Date.now() / 1000) - 60, i, 20000 + i).run();
+  }
+  await get(e, rank("agrabah", 5000, 900));                                              // past the day's limit
+  const p = posts();
+  assert.deepStrictEqual([p["post:ok"], p["post:replay"], p["post:daycap"]], [1, 1, 1]);
 });
 
 await check("helpers", () => {

@@ -350,7 +350,8 @@ time and the Munny, EXP and level behind the score (read from the game's Summary
 when each score was shared. The game never shows another player's name, only a rank number. The project's
 leaderboard page, `site/leaderboard.html`, shows the top 100 of each world with those
 columns, the platform and the date. The server stores no addresses (details in
-[`server/README.md`](server/README.md)). Scores come from the player's machine,
+[`server/README.md`](server/README.md)). It also counts, per day, how many scores arrive and whether each
+was stored or why not, and the kind of device each came from, with nothing else about the post. Scores come from the player's machine,
 so treat a shared rank as a rough comparison rather than a competitive ranking. The Android app
 shares scores the same way, but asks first and starts out not sharing until you answer ("Restore the default settings" brings the question back).
 

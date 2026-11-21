@@ -76,6 +76,20 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Android (app and game files)", page)
         self.assertIn('<span class="lab">Android</span>', page)
 
+    def test_score_posts_get_their_own_section(self):
+        rows = [("2026-11-21", "view:home", 10), ("2026-11-21", "post:ok", 2), ("2026-11-21", "post:short", 3),
+                ("2026-11-21", "postdev:android", 4), ("2026-11-21", "postdev:none", 1)]
+        text = site_stats.summarize(rows, days=14)
+        self.assertIn("Scores sent from the game: 5", text)
+        self.assertRegex(text, r"Stored on the board\s+2")
+        self.assertRegex(text, r"shorter than the world's minimum\s+3")
+        self.assertRegex(text, r"Android\s+4")
+        self.assertNotIn("post:", text.split("Totals")[1].split("Scores sent")[0], "not mixed into the plain totals")
+        page = site_stats.build_html(rows, days=30, generated="x")
+        self.assertIn("Scores sent from the game", page)
+        self.assertIn("Not said (an older Re:Cast)", page)
+        self.assertIn("Stored on the board", page)
+
     def test_the_page_has_every_section_and_the_right_numbers(self):
         page = site_stats.build_html(MANY, days=30, generated="2026-10-06 12:00")
         for heading in ("Each day", "Time of day", "Where visitors came from", "Countries", "Kinds of computer",

@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **The leaderboard counts the scores that reach it.** A refused score (too short a run, a repeat, a second one
+  within 10 minutes) is answered as if it were stored, so the player never sees an error, but that also meant a
+  quiet board could not be told apart from scores being turned away. The server now keeps a daily count of the
+  scores that arrive, by what happened to each (stored, or the reason it wasn't) and the kind of device it came
+  from, and nothing else about them. `tools/site_stats.py` shows them under "Scores sent from the game". Live once
+  the server is deployed.
 - **Android 0.2.0: more phones.** The app now runs on Android 7 or newer (it needed 8), on phones that use 16 KB
   memory pages (newer Pixels and Samsungs), and on 64-bit Intel and AMD machines (Chromebooks and PC Android emulators).
   There are two downloads, both signed with the same key as 0.1.0 so it installs over it and keeps your saves:

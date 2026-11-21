@@ -165,12 +165,13 @@ khinsider or direct; the page reduces the referrer to the website's name, never 
 on the fixed list is ignored. The sections scrolled to are `sec:about`, `sec:features` and so on, counted once per
 visit (`sec:download`, `sec:feedback` and `sec:wonderland` stopped on 2026-11-02 and `sec:android` on 2026-11-03, when those became pages of their own).
 
-Only the names in `SITE_EVENTS` (`worker.js`) count; anything else, a `HEAD` request, or a request that says it
+Only the names in `SITE_EVENTS` (`worker.js`) count through `/hit` (the score counts below are written by the
+worker itself); anything else, a `HEAD` request, or a request that says it
 came from another website, is answered `204` and ignored (a request with no `Referer` is accepted, because some
 browsers send none), so the table cannot be filled with junk. Each name also stops counting at a daily ceiling
 (`SITE_EVENTS`: 8,000 for the main page, 1,500 for the leaderboard and each other page, 1,000 for each section, 600 for each button;
 the extra tallies stop with the main page's ceiling), which bounds the database writes the counters can cause to
-about 67,000 a day, so calling the address in a loop cannot use up the free plan's daily writes and stop scores
+about 67,000 a day (the score counts below add at most about 7,500), so calling the address in a loop cannot use up the free plan's daily writes and stop scores
 being saved; it can still inflate a day's counts or stop them there, so these are rough counts, not proof. For
 real protection add a Cloudflare rate-limiting rule for `/hit` in the dashboard. A browser that sends Do Not Track
 (or Global Privacy Control) never asks. A missing table never breaks the page: the worker answers anyway. There
@@ -185,6 +186,21 @@ npx wrangler d1 execute khvcemu-leaderboard --remote --file migrate_002_site_sta
 Read the totals with `tools/show_site_stats.bat` (double-click: it opens a page in your browser) or
 `python tools/site_stats.py` (text); both are read-only queries through wrangler. A download click only opens
 the mirror; it is not a finished download.
+
+### Counting the scores that arrive
+
+Every refused score is answered as if it were stored, so the player never sees an error, and the board alone
+cannot tell "nobody posted" from "posts were refused". So each `rank.php` request also adds one, in the same
+`site_stats` table, to today's count for what happened to it (`POST_OUTCOMES` in `worker.js`): `post:ok` (stored),
+`post:notime` (no play time sent), `post:short` (a time below the world's minimum, or over a day), `post:stats`
+(Munny and EXP that do not make the score), `post:dup`, `post:replay`, `post:daycap`, `post:cooldown` (the refusals
+above) or `post:invalid` (not a real world or score). It also adds one to `postdev:<device>`, the kind of device the
+post said it came from (`windows`, `mac`, `linux`, `android`, `other`, or `none` from older clients that do not say). Nothing
+else is kept: not the address, the score, the time or the version. Each name stops at 500 a day
+(`POST_COUNT_CEILING`), so a script posting in a loop can add at most about 7,500 writes a day (nine outcomes and
+six device names at 500 each); the device count stops with its outcome's. Counting began when this was first
+deployed (see the CHANGELOG) and never affects the reply: if the table is missing or a
+write fails, the score is handled as before. `tools/site_stats.py` shows them under "Scores sent from the game".
 
 ## Running the tests
 

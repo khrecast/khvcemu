@@ -168,28 +168,37 @@ async function inCooldown(db, ip, salt, now) {
 }
 
 async function handleRank(db, q, ip, salt, now) {
+  const outcome = await storeRank(db, q, ip, salt, now);
+  await countPost(db, outcome, validDevice(q).device, now);
+  const lid = validLevel(q.get("lid"));
+  if (outcome === "invalid") return OK("*r|invalidentry");
+  // Every refusal is answered like a success: the rank the score would have had, and nothing
+  // stored, so nobody can tell what was dropped or why.
+  return OK(reply([`${lid}~${await rankOf(db, lid, validScore(q.get("s")), validPlayTime(q.get("pt"), lid))}`]));
+}
+
+/** Stores a posted score if it passes every check, and says what happened: "ok", or the reason it
+ *  was not stored (one of POST_OUTCOMES). */
+async function storeRank(db, q, ip, salt, now) {
   const lid = validLevel(q.get("lid"));
   const score = validScore(q.get("s"));
-  if (!lid || score === null) return OK("*r|invalidentry");
+  if (!lid || score === null) return "invalid";
   const secs = validPlayTime(q.get("pt"), lid);
   const stats = validStats(q, score);
-  // Every refusal below is answered like a success: the rank the score would have had, and
-  // nothing stored, so nobody can tell what was dropped or why.
-  const answer = async () => OK(reply([`${lid}~${await rankOf(db, lid, score, secs)}`]));
 
-  if (secs === null) return answer();                        // no time, or too short to be a run
-  if (stats === false) return answer();                      // Munny and EXP that do not make the score
+  if (secs === null) return q.get("pt") ? "short" : "notime";   // too short (or over a day) to be a run, or no time sent
+  if (stats === false) return "stats";                          // Munny and EXP that do not make the score
   // The same score with the same time is stored once; a different time is a different run.
   const dup = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND score = ? AND secs = ? LIMIT 1")
     .bind(lid, score, secs).first();
-  if (dup) return answer();
+  if (dup) return "dup";
   // the same world and the same time within a week: a save state replaying a run already posted
   const replay = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND secs = ? AND posted > ? LIMIT 1")
     .bind(lid, secs, now - REPLAY_WINDOW).first();
-  if (replay) return answer();
+  if (replay) return "replay";
   const today = await db.prepare("SELECT COUNT(*) AS n FROM scores WHERE posted > ?").bind(now - 86400).first();
-  if ((today?.n ?? 0) >= MAX_SCORES_PER_DAY) return answer();
-  if (await inCooldown(db, ip, salt, now)) return answer();  // one score per address per ten minutes
+  if ((today?.n ?? 0) >= MAX_SCORES_PER_DAY) return "daycap";
+  if (await inCooldown(db, ip, salt, now)) return "cooldown";   // one score per address per ten minutes
 
   const aid = String(q.get("aid") || "KH").slice(0, 8);
   const { device, version } = validDevice(q);
@@ -204,7 +213,28 @@ async function handleRank(db, q, ip, salt, now) {
     await db.prepare("INSERT INTO scores (posted, aid, lid, score, secs) VALUES (?, ?, ?, ?, ?)")
       .bind(now, aid, lid, score, secs).run();
   }
-  return answer();
+  return "ok";
+}
+
+// Anonymous counts of the scores the game sends, so a quiet board can be told apart from scores being
+// refused: since every refusal looks like a success to the player, nothing else shows it. Per UTC day,
+// in the website's site_stats table: one count per outcome (`post:ok`, `post:short`...) and one per kind
+// of device the post said it came from (`postdev:android`..., `postdev:none` for older clients). Nothing
+// about the post or the poster is kept: not the address, the score or the time. Each name stops at a
+// daily ceiling, so a script posting in a loop cannot run up the database's daily write allowance.
+export const POST_OUTCOMES = ["ok", "invalid", "notime", "short", "stats", "dup", "replay", "daycap", "cooldown"];
+export const POST_COUNT_CEILING = 500;
+
+async function countPost(db, outcome, device, now) {
+  try {
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    const r = await db.prepare(COUNT_UP + " WHERE n < ?").bind(day, `post:${outcome}`, POST_COUNT_CEILING).run();
+    if (r?.meta?.changes ?? r?.changes ?? 0) {                 // the device tally stops with the outcome's ceiling
+      await db.prepare(COUNT_UP + " WHERE n < ?").bind(day, `postdev:${device || "none"}`, POST_COUNT_CEILING).run();
+    }
+  } catch (err) {
+    console.error("post count error:", err && err.message);   // never let counting hurt a score
+  }
 }
 
 /** "Update" on the HIGH SCORES screen: the game sends its own table as parallel
@@ -261,7 +291,7 @@ async function handleTop(db, now, q = new URLSearchParams()) {
 // Anonymous website counters. The pages (site/site.js) ask `GET /hit?e=<name>` when one is opened, when a
 // section of the home page is scrolled to, or a button is clicked; the worker adds one to today's
 // count for that name. Only the names below count (anything else is ignored), so nobody can fill the
-// table. Nothing about the visitor is stored: no address, no cookie, no browser string. A browser that
+// table (the score counts, post: and postdev:, are written by countPost above, never through /hit). Nothing about the visitor is stored: no address, no cookie, no browser string. A browser that
 // sends Do Not Track never asks. Read the totals with tools/site_stats.py (or its dashboard button).
 //
 // For each opening of the main page the worker also adds one to a few SEPARATE tallies (kept apart and never
@@ -269,7 +299,8 @@ async function handleTop(db, now, q = new URLSearchParams()) {
 // of the connection; the address itself is neither read nor kept), the kind of computer the page says it
 // is (a short fixed list) and where the visitor came from (a short fixed list of sites, domain only).
 // Each name has a daily ceiling. They bound the database writes the counters can cause (about 67,000 a
-// day at most, against the free plan's daily allowance, which the scores share), so someone calling the
+// day at most, against the free plan's daily allowance, which the scores and their counts, at most about
+// 7,500 a day, share), so someone calling the
 // address in a loop cannot use them up and stop scores being saved: past a ceiling a call changes nothing.
 export const SITE_EVENTS = {
   "view:home": 8000, "view:leaderboard": 1500, "view:download": 1500, "view:journal": 1500, "view:wonderland": 1500, "view:android": 1500,

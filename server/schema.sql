@@ -25,7 +25,8 @@ CREATE INDEX IF NOT EXISTS recent_k ON recent (k, seen);
 
 -- Anonymous website counters: how many times each page was opened and each button clicked, per
 -- day. A row is (UTC day, event name, count): no address, no cookie, no browser details, nothing
--- that can be tied to a person. Only the names listed in worker.js SITE_EVENTS are ever counted.
+-- that can be tied to a person. Only the names listed in worker.js SITE_EVENTS are ever counted, plus
+-- the post:<outcome> and postdev:<device> counts of the scores the game sends (worker.js POST_OUTCOMES).
 -- (An existing database gets it from migrate_002_site_stats.sql.)
 CREATE TABLE IF NOT EXISTS site_stats (
   day  TEXT    NOT NULL,            -- YYYY-MM-DD, UTC

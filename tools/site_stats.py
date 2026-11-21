@@ -8,7 +8,8 @@ it needs the Cloudflare login that `npx wrangler` already has. Nothing here iden
 the table holds only a day, a name and a count (see server/schema.sql). The tallies for the hour,
 country, kind of computer and where visitors came from are separate counts, never stored per visit (on a very
 quiet day, a visit or two, they could still be matched up by eye). `tools/show_site_stats.bat` is the
-double-click button for `--open`.
+double-click button for `--open`. The same table also counts the scores the game sends to the leaderboard,
+by outcome (stored, or why not) and kind of device, so a quiet board can be told apart from refused scores.
 """
 import argparse
 import datetime
@@ -44,6 +45,13 @@ REF_NAMES = {"direct": "Direct, no referrer, or from inside the site", "reddit":
              "other": "Another website"}
 OS_NAMES = {"windows": "Windows", "mac": "Mac", "linux": "Linux", "android": "Android", "ios": "iPhone / iPad",
             "chromeos": "ChromeOS", "other": "Something else"}
+# what happened to each score the game sent (server/worker.js POST_OUTCOMES), counted since the server first had it
+POST_NAMES = {"ok": "Stored on the board", "notime": "Not stored: no play time sent", "short": "Not stored: shorter than the world's minimum",
+              "stats": "Not stored: Munny and EXP don't make the score", "dup": "Not stored: the same run sent again",
+              "replay": "Not stored: a save state replaying a run", "daycap": "Not stored: the day's limit was reached",
+              "cooldown": "Not stored: a second score within 10 minutes", "invalid": "Refused: not a real world or score"}
+POST_DEVICE_NAMES = {"windows": "Windows", "mac": "Mac", "linux": "Linux", "android": "Android", "other": "Something else",
+                     "none": "Not said (an older Re:Cast)"}
 COUNTRIES = {
     "US": "United States", "GB": "United Kingdom", "CA": "Canada", "AU": "Australia", "NZ": "New Zealand", "IE": "Ireland",
     "DE": "Germany", "FR": "France", "ES": "Spain", "IT": "Italy", "PT": "Portugal", "NL": "Netherlands", "BE": "Belgium",
@@ -136,7 +144,7 @@ def summarize(rows: list, days: int = 14) -> str:
         return "No counts yet (the table is empty, or nobody has opened the public site)."
     totals, by_day = aggregate(rows)
     lines = [f"Counted from {min(by_day)} to {max(by_day)} (UTC days)", "", "Totals"]
-    main = {k: v for k, v in totals.items() if not k.startswith(("hour:", "country:", "os:", "ref:", "sec:"))}
+    main = {k: v for k, v in totals.items() if not k.startswith(("hour:", "country:", "os:", "ref:", "sec:", "post:", "postdev:"))}
     for name in sorted(main, key=lambda k: (-main[k], k)):
         lines.append(f"  {name:18} {main[name]:>7}")
     views = totals.get("view:home", 0)
@@ -156,6 +164,11 @@ def summarize(rows: list, days: int = 14) -> str:
     if secs and sec_views:
         lines += ["", "Parts of the page scrolled to (share of main-page visits since this was first counted)"]
         lines += [f"  {SECTION_NAMES.get(s, s):32} {v:>6}  {100 * v / sec_views:3.0f}%" for s, v in secs]
+    posts = group(totals, "post:")
+    if posts:
+        lines += ["", f"Scores sent from the game: {group_total(totals, 'post:')}"]
+        lines += [f"  {POST_NAMES.get(k, k):46} {v:>6}" for k, v in posts]
+        lines += ["  from:"] + [f"  {POST_DEVICE_NAMES.get(k, k):46} {v:>6}" for k, v in group(totals, "postdev:")]
     lines += ["", f"Last {days} days: visits (main page) / leaderboard views / download clicks"]
     for day in sorted(by_day)[-days:]:
         d = by_day[day]
@@ -275,6 +288,12 @@ def build_html(rows: list, days: int = 30, generated: str = None) -> str:
                  f'{_bars(secs if any(v for _, v in secs) else [], views_since(by_day, "sec:"), SECTION_NAMES)}'
                  '<p class="note">A section counts once per visit, when it is in the middle part of the window. '
                  'The share is of the main page visits since this was first counted.</p></section>')
+    parts.append('<div class="grid2">'
+                 f'<section><h2>Scores sent from the game</h2>{_bars(group(totals, "post:"), group_total(totals, "post:"), POST_NAMES)}'
+                 '<p class="note">Every score the game sends, and what the leaderboard did with it. The player is always told '
+                 'it worked, so this is the only place a refused score shows. Counted since the server first had this.</p></section>'
+                 f'<section><h2>Where the scores came from</h2>{_bars(group(totals, "postdev:"), group_total(totals, "postdev:"), POST_DEVICE_NAMES)}</section>'
+                 '</div>')
     parts.append(f'<section><h2>Other clicks</h2>{_bars([(k, totals.get(k, 0)) for k in CLICK_NAMES if totals.get(k)], None, CLICK_NAMES)}</section>')
     parts.append('<section><h2>Reading these numbers</h2><p class="note">A download click only opens the mirror; it is not a finished download. '
                  'Browsers that send Do Not Track or Global Privacy Control are not counted, so real numbers are somewhat higher. '
