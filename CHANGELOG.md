@@ -49,6 +49,12 @@
   (the l and a of "Play", the t and i of "title", the l and e of "files"). They now have a pixel between letters and a
   narrower space between words, so they are less than 10% wider than before (`tools/make_tab_labels.py`). The desktop
   launcher's tabs, the website menu and the first-run question are unchanged.
+- **Starting at the Castle gives the stats of a player arriving from Agrabah.** The dump's Castle starting save came
+  from someone's own game at level 9 with 517 EXP, and level 9 is where EXP seems to stop counting, so a run started
+  there finished at about 51,000 to 52,000 points, above every run that reached the Castle by playing (about 37,000 to
+  47,000). "Start at a world" (and `--start castle`) now begins at level 6 with 240 EXP, 75 Munny, Health 7,
+  Strength 3 and Defense 3, 2 Potions and 2 Ethers, close to what the leaderboard's Agrabah finishers had. Scores
+  already on the board are unchanged.
 
 ### Fixed
 - **Starting at the Castle: the first drawbridge can be crossed.** The drawbridge only drops to magic, but the

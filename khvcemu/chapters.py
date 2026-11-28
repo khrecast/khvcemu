@@ -25,6 +25,7 @@ from __future__ import annotations
 import glob
 import os
 import re
+import struct
 from typing import Optional
 
 from .files import backup_progress_file
@@ -70,15 +71,37 @@ SPELL_CHARS = {"fire": 0, "blizzard": 1}
 START_SPELLS = {"agrabah": ("blizzard",), "castle": ("blizzard", "fire")}
 
 
+# The stats a world's starting save should have, like a player arriving there from the worlds before. The dump's
+# Castle save starts at level 9 with 517 EXP (it came from someone's own playthrough, not the game's own data), and
+# level 9 seems to be where EXP stops counting: a Castle run from it ended at 506 to 520 EXP, so every Castle start
+# beat every real playthrough on the leaderboard (about 51,000 to 52,000 against 37,000 to 47,000). Players who
+# finished Agrabah were at level 6 with 227 to 274 EXP and 34 to 106 Munny (the live board, 2026-11), so the Castle
+# starts there. A level-up raises Max Health, Strength or Defense; the dump's 9 level-ups gave each +3 over the
+# first worlds' 5 / 1 / 1, so 6 give +2 each. The items are a guess. Saved layout (little-endian, worked out
+# from the values, not the code): floats health and max health at 0 and 4, then ints from 8: magic, max magic, Munny,
+# Strength, Defense, EXP, level, Potion, Hi-Potion, Ether.
+START_STATS = {
+    "castle": dict(health=7.0, max_health=7.0, magic=5, max_magic=5, munny=75, strength=3, defense=3, exp=240,
+                   level=6, potion=2, hipotion=0, ether=2),
+}
+_INTS = ("magic", "max_magic", "munny", "strength", "defense", "exp", "level", "potion", "hipotion", "ether")
+
+
 def starting_save(world: str, data: bytes) -> bytes:
-    """A world's starting save with the spells the earlier worlds would have given (see START_SPELLS)."""
+    """A world's starting save with the spells the earlier worlds would have given (see START_SPELLS) and, for the
+    Castle, the stats of a player arriving from Agrabah (see START_STATS)."""
     m = re.search(rb"([01]{4})" + re.escape(world.encode()) + rb"\x00", data)
     if not m:
         return data
     code = bytearray(m.group(1))
     for spell in START_SPELLS.get(world, ()):
         code[SPELL_CHARS[spell]] = ord("1")
-    return data[:m.start(1)] + bytes(code) + data[m.end(1):]
+    out = bytearray(data[:m.start(1)] + bytes(code) + data[m.end(1):])
+    stats = START_STATS.get(world)
+    if stats and len(out) >= 0x30:
+        struct.pack_into("<ff", out, 0, stats["health"], stats["max_health"])
+        struct.pack_into("<10i", out, 8, *(stats[k] for k in _INTS))
+    return bytes(out)
 
 
 def install_save(emu, world: str) -> str:

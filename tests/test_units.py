@@ -877,6 +877,22 @@ class SaveBackupTests(unittest.TestCase):
             self.assertEqual(open(os.path.join(data, "save_backups", kept[0]), "rb").read(), b"REAL-PROGRESS")
             self.assertTrue(any("WARNING" in m for m in emu.logs))
 
+    def test_the_castle_start_has_the_stats_of_a_player_arriving_from_agrabah(self):
+        """The dump's Castle save is level 9 with 517 EXP, where EXP stops counting, so every Castle start beat every
+        real playthrough on the leaderboard. Starting there now gives about what Agrabah's finishers had."""
+        import struct
+        from khvcemu import chapters
+        dump = (struct.pack("<ff", 8.0, 8.0) + struct.pack("<10i", 5, 5, 324, 4, 4, 517, 9, 3, 0, 4)
+                + b"0001castle\x00\x0001H\x00")
+        out = chapters.starting_save("castle", dump)
+        self.assertEqual(struct.unpack_from("<ff", out, 0), (7.0, 7.0))
+        self.assertEqual(struct.unpack_from("<10i", out, 8), (5, 5, 75, 3, 3, 240, 6, 2, 0, 2))
+        self.assertEqual(len(out), len(dump))
+        self.assertEqual(out[0x30:], b"1101castle\x00\x0001H\x00", "the rest of the save is untouched, spells added")
+        self.assertEqual(chapters.starting_save("castle", out), out, "doing it twice changes nothing")
+        agrabah = bytes(range(0x30)) + b"0101agrabah\x00\x0001\x00"
+        self.assertEqual(chapters.starting_save("agrabah", agrabah), agrabah, "other worlds keep their stats")
+
     def test_starting_saves_carry_the_earlier_worlds_spells(self):
         """The dump's Castle save has no spells (0001), so the Castle's drawbridge, which only drops to magic, could
         not be crossed when starting there. Starting at a world gives the spells the earlier worlds hand out."""
@@ -892,7 +908,7 @@ class SaveBackupTests(unittest.TestCase):
         castle = stats + b"0001castle\x00\x0001H\x00\x00\x00"           # the dump's Castle save, shortened
         agrabah = stats + b"0101agrabah\x00\x0001\x00\x00\x00\x00"
         island = stats + b"0001island\x00\x0000\x00\x00"
-        self.assertEqual(chapters.starting_save("castle", castle), stats + b"1101castle\x00\x0001H\x00\x00\x00")
+        self.assertEqual(chapters.starting_save("castle", castle)[0x30:], b"1101castle\x00\x0001H\x00\x00\x00")
         self.assertEqual(chapters.starting_save("agrabah", agrabah), agrabah)      # already has Blizzard
         self.assertEqual(chapters.starting_save("island", island), island)         # nothing found before the Island
         self.assertEqual(chapters.starting_save("castle", b"not a save"), b"not a save")
@@ -902,7 +918,7 @@ class SaveBackupTests(unittest.TestCase):
             emu = FakeEmu(root, data)
             target = os.path.join(data, "files", "savegame.dat")
             chapters.install_save(emu, "castle")
-            self.assertTrue(open(target, "rb").read().startswith(stats + b"1101castle\x00"))
+            self.assertEqual(open(target, "rb").read()[0x30:0x3b], b"1101castle\x00")
             chapters.install_save(emu, "agrabah")              # the fixed Castle copy is not "real progress"
             self.assertEqual(self._backups(data), [])
             self.assertFalse(any("WARNING" in m for m in emu.logs))

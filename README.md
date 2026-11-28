@@ -278,7 +278,9 @@ current save**, so only use it to jump to a world's start; to continue where you
 left off, run without `--start` and choose **Load Game**. Sora starts with the
 spells the earlier worlds give (Blizzard in Agrabah; Blizzard and Fire at the
 Castle, whose first drawbridge only drops to magic), which the dump's Castle save
-leaves out. Your saves and settings go to `~/.khvcemu/<dump folder name>/files/`.
+leaves out. At the Castle Sora also starts with about what a player has after Agrabah
+(level 6, 240 EXP, 75 Munny, Health 7, Strength 3, Defense 3, 2 Potions, 2 Ethers) rather than the
+dump's level 9, so a Castle run scores like one reached by playing. Your saves and settings go to `~/.khvcemu/<dump folder name>/files/`.
 The dump itself is never modified.
 
 That folder is named after the game folder, so renaming or moving the game
