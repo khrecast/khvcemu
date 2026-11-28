@@ -14,8 +14,8 @@ android {
         applicationId = "com.khrecast.recast"
         minSdk = 24                          // Android 7.0, Chaquopy's floor (API 26+ calls are guarded; see android/NOTES.md "Chunk: Android 7")
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"                // raise versionCode with every release you hand out (Android refuses a lower one)
+        versionCode = 3
+        versionName = "0.2.1"                // raise versionCode with every release you hand out (Android refuses a lower one)
         ndk {
             // 64-bit only: ARM phones, and x86_64 (Chromebooks, PC emulators). Unicorn is built for both by
             // android/tools/build_unicorn_docker.py and copied in by android/fetch_unicorn.ps1 (see android/NOTES.md)

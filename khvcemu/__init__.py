@@ -5,4 +5,4 @@ kh.mod and Superscape's swv21brew.mod (Swerve 3D) run as-is; the BREW
 interfaces they call are reimplemented in Python.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

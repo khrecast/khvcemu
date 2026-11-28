@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-11-28)
 
 ### Added
 - **Game controllers on PC.** An Xbox, PlayStation, Switch Pro or other controller works in the game window as soon
@@ -14,28 +14,15 @@
   within 10 minutes) is answered as if it were stored, so the player never sees an error, but that also meant a
   quiet board could not be told apart from scores being turned away. The server now keeps a daily count of the
   scores that arrive, by what happened to each (stored, or the reason it wasn't) and the kind of device it came
-  from, and nothing else about them. `tools/site_stats.py` shows them under "Scores sent from the game". Live once
-  the server is deployed.
-- **Android 0.2.0: more phones.** The app now runs on Android 7 or newer (it needed 8), on phones that use 16 KB
-  memory pages (newer Pixels and Samsungs), and on 64-bit Intel and AMD machines (Chromebooks and PC Android emulators).
-  There are two downloads, both signed with the same key as 0.1.0 so it installs over it and keeps your saves:
-  `KH-ReCast-Android.zip` for phones and `KH-ReCast-Android-x86_64.zip` for Chromebooks and emulators
-  (`android/tools/make_android_zip.py` packs them). Python is 3.13 now, and the Unicorn library is built in Docker
-  (`android/tools/build_unicorn_docker.py`) instead of Termux for the x86_64 build. On the S23 the speed matches 3.12.
-  The credits list every program the apps carry, and `KH-ReCast-sources.zip` offers the source code of the GPL and LGPL ones.
-  The website has a second Android card and a second download counter (`dl:androidX64`, live after the server is deployed).
+  from, and nothing else about them. `tools/site_stats.py` shows them under "Scores sent from the game". Live since
+  2026-11-28.
 - **The website is ready for search engines and link previews.** Every page has its own title, description and
   one address, and www.khrecast.com now goes to khrecast.com, so searches find one copy of each page. A link
   shared on Discord, Reddit, X or Bluesky shows a picture, a title and a description. The site also has a sitemap,
   a robots.txt, a "That page isn't here" page with the site's menu for mistyped addresses, and caching and
-  safety headers. Live once the site and the new www redirect (`site-deploy/www/`) are deployed.
+  safety headers. Live since 2026-11-12 (the site and the www redirect, `site-deploy/www/`).
 
 ### Changed
-- **Smaller installers with our own small ffmpeg.** The Windows, Mac and Linux installers used to carry full ffmpeg
-  builds from other sites (49 to 105 MB each, some under the GPL, one configured as "nonfree"). They now carry
-  the project's own FFmpeg 9.0.2 build with only what Re:Cast uses (the game's sound effects and players' recordings in
-  WAV, FLAC, MP3, Ogg, Opus, AAC/M4A, ALAC, AIFF, WMA and WavPack), under the LGPL and with no extra libraries, so the FFmpeg source
-  tarball is its complete source and the installers shrink. `python -I tools/build_ffmpeg.py` builds all six.
 - **Android: four touch layouts, lined up on grids, and two thumbs is the default.** The controls now sit on grids of
   equal square cells, so the keys are bigger and line up with their neighbors, and sideways the arrows are at the left
   instead of everything being at the right.
@@ -66,6 +53,27 @@
   world name in `savegame.dat` turned out to be spells, not a progress code ("1101": Fire and Blizzard), and
   starting at a world now gives the spells the earlier worlds hand out (`chapters.starting_save`). The Island and
   Agrabah saves were already right.
+
+## 0.2.0 updates (2026-11-02 to 2026-11-06, all still numbered 0.2.0)
+
+### Added
+- **Android 0.2.0: more phones.** The app now runs on Android 7 or newer (it needed 8), on phones that use 16 KB
+  memory pages (newer Pixels and Samsungs), and on 64-bit Intel and AMD machines (Chromebooks and PC Android emulators).
+  There are two downloads, both signed with the same key as 0.1.0 so it installs over it and keeps your saves:
+  `KH-ReCast-Android.zip` for phones and `KH-ReCast-Android-x86_64.zip` for Chromebooks and emulators
+  (`android/tools/make_android_zip.py` packs them). Python is 3.13 now, and the Unicorn library is built in Docker
+  (`android/tools/build_unicorn_docker.py`) instead of Termux for the x86_64 build. On the S23 the speed matches 3.12.
+  The credits list every program the apps carry, and `KH-ReCast-sources.zip` offers the source code of the GPL and LGPL ones.
+  The website has a second Android card and a second download counter (`dl:androidX64`, live after the server is deployed).
+
+### Changed
+- **Smaller installers with our own small ffmpeg.** The Windows, Mac and Linux installers used to carry full ffmpeg
+  builds from other sites (49 to 105 MB each, some under the GPL, one configured as "nonfree"). They now carry
+  the project's own FFmpeg 9.0.2 build with only what Re:Cast uses (the game's sound effects and players' recordings in
+  WAV, FLAC, MP3, Ogg, Opus, AAC/M4A, ALAC, AIFF, WMA and WavPack), under the LGPL and with no extra libraries, so the FFmpeg source
+  tarball is its complete source and the installers shrink. `python -I tools/build_ffmpeg.py` builds all six.
+
+### Fixed
 - **The two Wonderland screenshots were WebP files named .png.** pygame reads either, but a Pillow without WebP support (the
   Android app's) could not, so they are now real PNG files with identical pixels. A test checks every `.png` in the assets.
 
