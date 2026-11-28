@@ -418,6 +418,23 @@ Z is an alias for the phone's `0` key, so it follows whatever that key is bound
 to on the game's own **Controls** screen (pause, **Options**, **Controls**).
 The launcher's **Controls** tab and the website show the main keys from this table.
 
+**Game controllers.** An Xbox, PlayStation, Switch Pro or other controller that SDL knows works as soon as it is
+plugged in (or connected over Bluetooth), alongside the keyboard, with the same layout as the Android app:
+
+| Controller | In game |
+| --- | --- |
+| D-pad or left stick | Move (up is forward) |
+| A (bottom button; Cross on PlayStation) | Action, attack, select |
+| B (right button; Circle) | Back: pauses, twice goes to the title screen |
+| X (left button; Square) | Magic |
+| Y (top button; Triangle) | Status + items |
+| LB / LT, or Start | Left softkey: pause, Continue |
+| RB / RT | Right softkey: Back, Options |
+| Back (View, Select, Share or Minus) | Quit (asks first: A quits, B resumes) |
+
+The buttons go by position, so on a Switch controller "A" is the bottom button, not the one labeled A. The
+buttons cannot be changed yet, and the F keys (save states, mute, screenshot) stay on the keyboard.
+
 **Changing keys.** Ten keys can be changed: W, A, S, D (moving), Space (the action and attack key), F (magic), Z
 (status and items), Q (pause and Continue), E (back and Options) and Backspace (back: once pauses, twice goes back to
 the title screen). Change them on the launcher's **Controls** tab: click a key, then press the
@@ -678,6 +695,8 @@ python -m unittest tests.test_units tests.test_music_settings tests.test_music_m
 KH_DUMP=path/to/kh_dump python -m unittest tests.test_game  # end-to-end, ~4 min
 python tools/probe.py <dump> --ms 12000 -v                  # headless run, logs + last frame
 python tools/frames.py <dump> out/ --save castle --keys 11000:DOWN,12000:SELECT,15000:SOFT1
+python tools/journal.py list                                # Jiminy's Journal posts without a reply (through wrangler)
+python tools/journal.py reply 12 --file reply.txt           # save a public reply under post 12
 python tools/make_tab_labels.py [KHMenu.otf]                # redraw the launcher's tab names and the Android app's menu names (font not included)
 python tools/launcher_screenshots.py                        # Windows: retake the launcher screenshots for the website
 python tools/disasm.py <mod> 0x100000 <addr> [n]            # needs capstone

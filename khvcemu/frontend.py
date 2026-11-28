@@ -9,6 +9,7 @@ import time
 
 import numpy as np
 
+from . import gamepad
 from .keys import AVK, DEFAULT_KEYS
 from .paths import icon_file, set_app_id
 
@@ -17,6 +18,7 @@ HELP = """Controls (phone keypad; the letters can be changed with --key or on th
   F1 or Q ................ left softkey (Continue)   F2 or E ............. right softkey (Options/Back)
   F or [ or numpad * ..... magic (*)                Z or 0 .............. status + items
   Backspace .............. back: pauses, twice goes to the title screen   0-9 (row or numpad) number keys
+  Game controller: D-pad/left stick move, A action, B back, X magic, Y status, LB/LT/Start and RB/RT softkeys, Back quits
   F10 mute   F11 picture filter   F12 screenshot
   Esc quit (asks first)
   F5 save state   F9 load state   F6/F7 previous/next slot (or Shift+1..9; slot 0 = autosave)
@@ -385,6 +387,64 @@ def window_unfocused(pygame) -> bool:
         return False
 
 
+class Controllers:
+    """The game controllers plugged in, through SDL's game controller layer (pygame-ce's pygame._sdl2.controller).
+    Without it (plain pygame, or no joystick support) there are simply no controllers and the keyboard works as ever."""
+
+    def __init__(self, pygame, log=print):
+        self.pygame, self.log = pygame, log
+        self.open: dict = {}            # SDL instance id -> Controller (kept, or SDL stops sending its events)
+        self.events = set()
+        # SDL 2 names a Nintendo controller's buttons by their printed letters unless told otherwise, which would put
+        # Action on the right-hand button there; by position, the bottom button is A on every controller
+        os.environ.setdefault("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0")
+        try:
+            from pygame._sdl2 import controller
+            controller.init()
+        except Exception as e:          # ImportError, or pygame.error when the subsystem cannot start
+            self.controller = None
+            log(f"[frontend] no game controller support ({e.__class__.__name__})")
+            return
+        self.controller = controller
+        self.events = {getattr(pygame, n) for n in ("CONTROLLERBUTTONDOWN", "CONTROLLERBUTTONUP", "CONTROLLERAXISMOTION",
+                                                    "CONTROLLERDEVICEADDED", "CONTROLLERDEVICEREMOVED") if hasattr(pygame, n)}
+        self.buttons = {getattr(pygame, "CONTROLLER_BUTTON_" + n): n for n in gamepad.BUTTONS
+                        if hasattr(pygame, "CONTROLLER_BUTTON_" + n)}
+        self.axes = {getattr(pygame, "CONTROLLER_AXIS_" + n): n for n in ("LEFTX", "LEFTY", *gamepad.TRIGGERS)
+                     if hasattr(pygame, "CONTROLLER_AXIS_" + n)}
+        for i in range(controller.get_count()):
+            self.add(i)
+
+    def add(self, index: int):
+        try:
+            if not self.controller.is_controller(index):
+                return
+            pad = self.controller.Controller(index)
+            iid = pad.as_joystick().get_instance_id()
+        except Exception as e:
+            self.log(f"[frontend] a game controller could not be opened: {e}")
+            return
+        if iid not in self.open:
+            self.open[iid] = pad
+            self.log(f"[frontend] game controller: {pad.name}")
+
+    def changes(self, ev, state) -> list:
+        """[(phone key or gamepad.QUIT, pressed)] for one SDL controller event."""
+        p = self.pygame
+        if ev.type == getattr(p, "CONTROLLERDEVICEADDED", None):
+            self.add(ev.device_index)
+            return []
+        iid = getattr(ev, "instance_id", None)
+        if ev.type == getattr(p, "CONTROLLERDEVICEREMOVED", None):
+            self.open.pop(iid, None)
+            return state.unplug(iid)
+        if ev.type == getattr(p, "CONTROLLERAXISMOTION", None):
+            name = self.axes.get(ev.axis)
+            return state.axis(iid, name, gamepad.axis_value(ev.value)) if name else []
+        name = self.buttons.get(ev.button)
+        return state.button(iid, name, ev.type == p.CONTROLLERBUTTONDOWN) if name else []
+
+
 def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots_dir: str = ".",
                slot: int = 1, autosave: bool = True, filt: str = "nearest", pause_on_focus_loss: bool = True,
                dark_screen: bool = False, ask_before_quit: bool = True, remember_no_quit_prompt=None,
@@ -413,6 +473,8 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
     backdrop_settles = time.monotonic() + BACKDROP_SETTLE_S   # opening it briefly takes the focus
     emu.log(f"[frontend] window {w * scale}x{h * scale} (scale {scale}); drag the edges or maximize to resize")
     keymap = build_keymap(pygame, custom_keys)
+    pads = Controllers(pygame, emu.log)
+    pad_state = gamepad.PadState()
     dirty = [True]
     emu.frame_listeners.append(lambda f: dirty.__setitem__(0, True))
     down: dict = {}
@@ -509,6 +571,7 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
         focus_lost_at = time.monotonic()
         for key in list(down):                       # don't leave keys stuck held in the game
             emu.key_up(AVK[down.pop(key)])
+        pad_state.forget()                           # SDL sends no controller events while the window is away
         mixer = getattr(emu.audio, "mixer", None)
         if mixer is not None:
             mixer.pause()
@@ -525,6 +588,37 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
         if mixer is not None:
             mixer.unpause()
         dirty[0] = True
+
+    def pad_press(key: str, on: bool):
+        """A controller button or stick direction went down or up. Keys it holds sit in `down` as ("pad", key), so
+        everything that lets go of the keyboard's keys (the quit prompt, focus loss, loading a state) lets go of
+        these too; a release for a key let go that way is ignored."""
+        nonlocal running
+        if paused_at is not None:                    # "Quit the game?": A says yes, B (or Back again) no
+            if on and key == "SELECT":
+                running = False
+            elif on and key in ("CLR", gamepad.QUIT):
+                close_prompt()
+            return
+        if lm_screens:                               # khvcemu's Wonderland pages: A or a softkey turns the page
+            if on and key in ("SOFT1", "SELECT"):
+                next_lost_media_page()
+            elif on and key == gamepad.QUIT:
+                request_quit()
+            return
+        if key == gamepad.QUIT:
+            if on:
+                request_quit()
+            return
+        held = ("pad", key)
+        if on and focus_lost_at is None and held not in down:
+            played[0] = True
+            if key == "SOFT1" and emu.wonderland_splash_up and start_lost_media():
+                return
+            down[held] = key
+            emu.key_down(AVK[key])
+        elif not on and held in down:
+            emu.key_up(AVK[down.pop(held)])
 
     def request_quit():
         """Esc or the window's X: ask first, unless the player turned the question off."""
@@ -584,6 +678,10 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
                 continue
             if ev.type in focus_gained:
                 regain_focus()
+                continue
+            if ev.type in pads.events:               # a game controller
+                for key, on in pads.changes(ev, pad_state):
+                    pad_press(key, on)
                 continue
             if paused_at is not None:                # quit prompt is open
                 if ev.type == pygame.QUIT:

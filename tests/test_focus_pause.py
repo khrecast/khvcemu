@@ -262,6 +262,44 @@ class FocusPauseTests(unittest.TestCase):
         self.run_script(script, remember_no_quit_prompt=lambda: saved.append(True))
         self.assertEqual(saved, [True])
 
+    def test_a_game_controller_presses_the_phone_keys_and_can_quit(self):
+        pg = self.pg
+        if not hasattr(pg, "CONTROLLERBUTTONDOWN"):
+            self.skipTest("this pygame has no game controller events")
+        from khvcemu.keys import AVK
+        names = {v: k for k, v in AVK.items()}
+        pressed = []
+
+        def script(emu, post, m):
+            real_down, real_up = emu.key_down, emu.key_up
+            emu.key_down = lambda c: (pressed.append(("down", names[c])), real_down(c))[1]
+            emu.key_up = lambda c: (pressed.append(("up", names[c])), real_up(c))[1]
+            button = lambda b, on: post(pg.CONTROLLERBUTTONDOWN if on else pg.CONTROLLERBUTTONUP, button=b, instance_id=5)
+            button(pg.CONTROLLER_BUTTON_X, True)
+            button(pg.CONTROLLER_BUTTON_X, False)
+            post(pg.CONTROLLERAXISMOTION, axis=pg.CONTROLLER_AXIS_LEFTY, value=-30000, instance_id=5)
+            post(pg.CONTROLLERAXISMOTION, axis=pg.CONTROLLER_AXIS_LEFTY, value=0, instance_id=5)
+            post(pg.CONTROLLERAXISMOTION, axis=pg.CONTROLLER_AXIS_LEFTX, value=30000, instance_id=5)   # held into the prompt
+            time.sleep(0.5)
+            button(pg.CONTROLLER_BUTTON_BACK, True)        # "Quit the game?"
+            time.sleep(0.3)
+            m["in_prompt"] = list(pressed)
+            button(pg.CONTROLLER_BUTTON_BACK, False)
+            button(pg.CONTROLLER_BUTTON_B, True)           # no
+            button(pg.CONTROLLER_BUTTON_B, False)
+            time.sleep(0.3)
+            button(pg.CONTROLLER_BUTTON_BACK, True)        # asked again
+            time.sleep(0.3)
+            button(pg.CONTROLLER_BUTTON_A, True)           # yes
+
+        t0 = time.time()
+        m = self.run_script(script)
+        self.assertLess(time.time() - t0, 40, "A in the prompt quit")
+        self.assertEqual(m["in_prompt"], [("down", "STAR"), ("up", "STAR"), ("down", "UP"), ("up", "UP"),
+                                          ("down", "RIGHT"), ("up", "RIGHT")],
+                         "Magic, the stick, and the prompt let go of the held direction")
+        self.assertNotIn(("down", "SELECT"), pressed, "A in the prompt answers it and is not a game key")
+
     def test_without_the_option_there_is_no_backdrop(self):
         import khvcemu.frontend as fe
         made = []

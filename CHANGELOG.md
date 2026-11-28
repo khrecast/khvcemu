@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- **Game controllers on PC.** An Xbox, PlayStation, Switch Pro or other controller works in the game window as soon
+  as it is plugged in, next to the keyboard, with the Android app's layout: D-pad or left stick to move, A action,
+  B back, X magic, Y status and items, the shoulder buttons and triggers (and Start) for the softkeys, and Back to
+  quit (it asks first, and A or B answers). The buttons go by position, so the bottom button is always Action.
+  Unplugging a controller lets go of whatever it held. The README and the website's Controls box list the buttons.
+- **`tools/journal.py`** lists the Jiminy's Journal posts without a reply and saves a public reply under one,
+  through wrangler, like the admin page's "Save reply" (no admin key; never reads email addresses).
 - **The leaderboard counts the scores that reach it.** A refused score (too short a run, a repeat, a second one
   within 10 minutes) is answered as if it were stored, so the player never sees an error, but that also meant a
   quiet board could not be told apart from scores being turned away. The server now keeps a daily count of the
