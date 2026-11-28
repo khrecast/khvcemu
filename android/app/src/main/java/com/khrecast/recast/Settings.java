@@ -129,36 +129,46 @@ final class Settings {
         prefs(c).edit().putBoolean("share_scores", v).apply();
     }
 
-    /** The touch controls that can be moved and resized, each on its own: 0 the d-pad (in the two-thumb layout: the forward key),
-     *  1 Action, 2 Magic, 3 Status, 4 Soft 1, 5 Back, 6 Soft 2, and in the two-thumb layout only: 7 the back key, 8 turn left, 9 turn right. */
+    /** The touch controls that can be moved and resized, each on its own: 0 the d-pad or the stick (in layouts A and B: the forward key),
+     *  1 Action, 2 Magic, 3 Status, 4 Soft 1, 5 Back, 6 Soft 2, and in layouts A and B only: 7 the back key, 8 turn left, 9 turn right. */
     static final int CONTROL_GROUPS = 10;
 
-    /** The touch layouts (smartphone look): A the cross (Action in the middle, an arrow key on each side of it), B two thumbs (forward and
-     *  back, Magic and Status for the left thumb; turn and Action for the right), C one thumb (the d-pad). */
-    static final int LAYOUT_CROSS = 0, LAYOUT_TWO_THUMB = 1, LAYOUT_DPAD = 2;
-    static final String[] LAYOUT_NAMES = {"A: cross", "B: two thumbs", "C: one thumb (d-pad)"};
+    /** The touch layouts (smartphone look), in the order shown: A two thumbs (the default: each thumb has its own arrows; sideways
+     *  forward and turn left for the left thumb, back and turn right for the right), B the cross, C one thumb (the d-pad), D an analog
+     *  stick. The numbers are the order of the choices (the Options list and the editor's layout button go through them in turn). */
+    static final int LAYOUT_TWO_THUMB = 0, LAYOUT_CROSS = 1, LAYOUT_DPAD = 2, LAYOUT_STICK = 3;
+    static final String[] LAYOUT_NAMES = {"A: two thumbs", "B: cross", "C: one thumb (d-pad)", "D: stick"};
 
-    /** Which layout is in use. Older builds kept only "two thumbs or not": the d-pad is kept if it was chosen, the rest get the cross. */
+    /** Which layout is in use. Until 2026-11-16 "control_layout" held 0 cross, 1 two thumbs, 2 d-pad: a layout chosen then is kept,
+     *  under its new letter. Before that there was only "two thumbs or not" (a d-pad when off): two thumbs then gets A, two thumbs
+     *  again. A player who never chose gets the new default, two thumbs. */
     static int controlLayout(Context c) {
         android.content.SharedPreferences p = prefs(c);
-        if (p.contains("control_layout")) {
-            return Math.max(0, Math.min(2, p.getInt("control_layout", LAYOUT_CROSS)));
+        if (p.contains("control_layout2")) {
+            return Math.max(0, Math.min(LAYOUT_NAMES.length - 1, p.getInt("control_layout2", LAYOUT_TWO_THUMB)));
         }
-        return p.contains("two_thumb") && !p.getBoolean("two_thumb", true) ? LAYOUT_DPAD : LAYOUT_CROSS;
+        if (p.contains("control_layout")) {
+            int old = p.getInt("control_layout", 0);
+            return old == 1 ? LAYOUT_TWO_THUMB : old == 2 ? LAYOUT_DPAD : LAYOUT_CROSS;
+        }
+        return p.contains("two_thumb") && !p.getBoolean("two_thumb", true) ? LAYOUT_DPAD : LAYOUT_TWO_THUMB;
     }
 
     static void setControlLayout(Context c, int layout) {
-        prefs(c).edit().putInt("control_layout", layout).apply();
+        prefs(c).edit().putInt("control_layout2", layout).apply();
     }
 
     /**
-     * The key part for where controls were put: the orientation, and "5" for layout A and "6" for layout B (each has its own places);
-     * the d-pad has none.
+     * The key part for where controls were put: the orientation, and "6" for two thumbs ("8" sideways), "5" for the cross and "7" for
+     * the stick (each has its own places); the d-pad has none.
      */
     private static String place(boolean landscape, int layout) {
         // "5" and "6": A and B moved to lined-up grids (2026-11-15), so places saved against the old defaults ("4" for A, "3" for B;
         // "2" was B's first version) are not read any more: they would land in the wrong spots
-        return (landscape ? "land" : "port") + (layout == LAYOUT_CROSS ? "5" : layout == LAYOUT_TWO_THUMB ? "6" : "");
+        // "land8": sideways two thumbs became the split layout (2026-11-28), so the places saved against its grid ("land6") are
+        // not read any more; upright it kept its grid, so "port6" still applies
+        return (landscape ? "land" : "port") + (layout == LAYOUT_CROSS ? "5" : layout == LAYOUT_TWO_THUMB ? (landscape ? "8" : "6")
+                : layout == LAYOUT_STICK ? "7" : "");
     }
 
     /** Where the player moved a group of touch controls, as a fraction of the screen's width and height from the default
@@ -206,7 +216,7 @@ final class Settings {
     /** Puts every touch control back where it started (both orientations, both layouts). */
     static void resetControls(Context c) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (String o : new String[]{"port", "land", "port2", "land2", "port3", "land3", "port4", "land4", "land5", "land6", "port5", "port6"}) {
+        for (String o : new String[]{"port", "land", "port2", "land2", "port3", "land3", "port4", "land4", "land5", "land6", "port5", "port6", "land7", "port7", "land8"}) {
             for (int g = 0; g < CONTROL_GROUPS; g++) {
                 e.remove("ctl2_" + o + "_" + g);
                 e.remove("ctlscale_" + o + "_" + g);

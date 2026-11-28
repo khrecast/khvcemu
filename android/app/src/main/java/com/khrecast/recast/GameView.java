@@ -71,8 +71,11 @@ public class GameView extends View {
     private boolean offsetLandscape, offsetsLoaded;
     private int offsetLayout;                    // the layout the loaded places belong to
     // the two-thumb layout: four arrow keys, each a control of its own (groups 0, 7, 8 and 9)
-    private int layoutMode = Settings.LAYOUT_CROSS;
-    private boolean twoThumb = true;               // the arrow keys are four controls of their own (layouts A and B); false: the d-pad (C)
+    private int layoutMode = Settings.LAYOUT_TWO_THUMB;
+    private boolean twoThumb = true;               // the arrow keys are four controls of their own (layouts A and B); false: the d-pad or stick
+    private boolean stick;                         // layout D: the analog stick in the d-pad's place
+    private int stickPointer = -1;                 // the finger steering the stick (it keeps steering wherever it slides), or -1
+    private float stickDx, stickDy;                // where the stick's knob is, from the stick's center
     private final RectF upR = new RectF(), downR = new RectF(), leftR = new RectF(), rightR = new RectF();
     private float colL0, colL1, colR0, colR1, areaT, areaB;                 // the room the controls have: two columns and their height
     private volatile boolean editing;
@@ -131,11 +134,14 @@ public class GameView extends View {
         editEnded = r;
     }
 
-    /** The touch layout (smartphone look): Settings.LAYOUT_CROSS, LAYOUT_TWO_THUMB or LAYOUT_DPAD. Each has its own saved places. */
+    /** The touch layout (smartphone look): one of Settings.LAYOUT_*. Each has its own saved places. */
     public void setControlLayout(int layout) {
         if (layout != layoutMode) {
             layoutMode = layout;
-            twoThumb = layout != Settings.LAYOUT_DPAD;
+            twoThumb = layout == Settings.LAYOUT_TWO_THUMB || layout == Settings.LAYOUT_CROSS;
+            stick = layout == Settings.LAYOUT_STICK;
+            stickPointer = -1;
+            stickDx = stickDy = 0f;
             releaseAll();
             offsetsLoaded = false;
             layoutControls(getWidth(), getHeight());
@@ -629,7 +635,7 @@ public class GameView extends View {
     private float gridC, gridLX, gridRX, gridY;          // the cell size, the left edges of the (two) grids, and their top
 
     /**
-     * Layout A, the cross. Sideways: the arrows in a cross on the left grid, Action in the middle of the right grid with Magic and
+     * Layout B, the cross. Sideways: the arrows in a cross on the left grid, Action in the middle of the right grid with Magic and
      * Status at its lower corners, level with the down key. Upright: one grid of 5 x 3 cells, the cross in the left three columns, and
      * in the right two Magic and Status in the bottom row (level with the down key) with Action big over the two rows above them.
      */
@@ -658,10 +664,10 @@ public class GameView extends View {
     }
 
     /**
-     * Layout B, two thumbs: each thumb has its own keys, so neither has to turn and move at once. Sideways: the left grid holds Magic
-     * and Status in its top corners with the forward and back keys under each other in its middle column; the right grid Action in its
-     * middle with the turn keys in its bottom corners, level with the back key. Upright: one grid of 4 x 2 cells, forward over back and
-     * Magic over Status for the left thumb, Action over the two turn keys for the right.
+     * Layout A, two thumbs (the default). Sideways the owner's split layout (2026-11-16): the arrows are shared out across the thumbs
+     * in two diagonal pairs, forward and turn left on the left grid, back and turn right on the right one, with Magic over turn left
+     * and Status beside it under forward, and Action at the top of the right grid. Upright: one grid of 4 x 2 cells, forward over back
+     * and Magic over Status for the left thumb, Action over the two turn keys for the right.
      */
     private void layoutTwoThumb() {
         float key;
@@ -669,12 +675,12 @@ public class GameView extends View {
             landscapeGrid();
             key = gridC * GRID_KEY;
             setCircle(buttons.get(4), cellX(false, 0), cellY(0), gridC * GRID_ROUND);      // Magic
-            setCircle(buttons.get(5), cellX(false, 2), cellY(0), gridC * GRID_ROUND);      // Status
-            cellRect(upR, false, 1, 1, key, key);
-            cellRect(downR, false, 1, 2, key, key);
-            setCircle(buttons.get(3), cellX(true, 1), cellY(1), gridC * GRID_ACTION);      // Action
-            cellRect(leftR, true, 0, 2, key, key);
-            cellRect(rightR, true, 2, 2, key, key);
+            cellRect(upR, false, 1, 1, key, key);                                          // forward
+            cellRect(leftR, false, 0, 2, key, key);                                        // turn left
+            setCircle(buttons.get(5), cellX(false, 1), cellY(2), gridC * GRID_ROUND);      // Status
+            setCircle(buttons.get(3), cellX(true, 1), cellY(0), gridC * GRID_ACTION);      // Action
+            cellRect(rightR, true, 2, 1, key, key);                                        // turn right
+            cellRect(downR, true, 1, 2, key, key);                                         // back
             return;
         }
         portraitGrid(4, 2);
@@ -849,8 +855,8 @@ public class GameView extends View {
                             .setNegativeButton("Cancel", null).show();
                     return true;
                 }
-                if (modeRect.contains(x, y)) {                                  // the next layout: A, B, C, A...
-                    int next = (layoutMode + 1) % 3;
+                if (modeRect.contains(x, y)) {                                  // the next layout: A to D, then A again
+                    int next = (layoutMode + 1) % Settings.LAYOUT_NAMES.length;
                     Settings.setControlLayout(getContext(), next);
                     setControlLayout(next);
                     android.widget.Toast.makeText(getContext(), "Layout " + Settings.LAYOUT_NAMES[next], android.widget.Toast.LENGTH_SHORT).show();
@@ -1107,6 +1113,8 @@ public class GameView extends View {
             skin.drawKey(c, downR, 180, down.contains("DOWN"));
             skin.drawKey(c, leftR, 270, down.contains("LEFT"));
             skin.drawKey(c, rightR, 90, down.contains("RIGHT"));
+        } else if (stick) {
+            skin.drawStick(c, padX, padY, padR, stickDx, stickDy, stickPointer != -1);
         } else {
             skin.drawPad(c, padX, padY, padR, down);
         }
@@ -1146,7 +1154,7 @@ public class GameView extends View {
             fill.setColor(0xFF2B4A7A);
             c.drawRoundRect(modeRect, dp(10), dp(10), fill);
             text.setColor(Color.WHITE);
-            drawFitted(c, "Layout " + Settings.LAYOUT_NAMES[layoutMode] + " (tap for " + Settings.LAYOUT_NAMES[(layoutMode + 1) % 3].charAt(0) + ")", modeRect);
+            drawFitted(c, "Layout " + Settings.LAYOUT_NAMES[layoutMode] + " (tap for " + Settings.LAYOUT_NAMES[(layoutMode + 1) % Settings.LAYOUT_NAMES.length].charAt(0) + ")", modeRect);
             String hint = "Drag to move, pinch to resize. Back when done.";
             float size = Math.max(getHeight() * 0.018f, dp(13));
             text.setTextSize(size);
@@ -1180,11 +1188,20 @@ public class GameView extends View {
             needDown = false;
         }
         trackTap(e, action);
+        boolean stickLive = stick && !isFlipActive();             // the flip phone's keypad replaces the touch controls
+        if (stickLive) {
+            trackStick(e, action);
+        }
         Set<String> now = new HashSet<>();
         if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
             int skip = action == MotionEvent.ACTION_POINTER_UP ? e.getActionIndex() : -1;
             for (int i = 0; i < e.getPointerCount(); i++) {
-                if (i != skip) {
+                if (i == skip) {
+                    continue;
+                }
+                if (stickLive && e.getPointerId(i) == stickPointer) {
+                    stickKeys(e.getX(i), e.getY(i), now);
+                } else {
                     keysAt(e.getX(i), e.getY(i), now);
                 }
             }
@@ -1204,6 +1221,43 @@ public class GameView extends View {
         }
         invalidate();
         return true;
+    }
+
+    /** Layout D: a finger that lands on the stick takes it, and steers it until it lifts, wherever it slides. */
+    private void trackStick(MotionEvent e, int action) {
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int i = e.getActionIndex();
+            float dx = e.getX(i) - padX, dy = e.getY(i) - padY;
+            if (stickPointer == -1 && dx * dx + dy * dy <= padR * padR * 1.3f) {
+                stickPointer = e.getPointerId(i);
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || (action == MotionEvent.ACTION_POINTER_UP && e.getPointerId(e.getActionIndex()) == stickPointer)) {
+            stickPointer = -1;
+            stickDx = stickDy = 0f;
+        }
+    }
+
+    /**
+     * The arrow keys the stick presses for a finger at (x, y): nothing in the dead zone in the middle (a quarter of the radius), else
+     * the one or two keys of the nearest of eight directions (a diagonal holds forward or back and a turn at once). The knob follows the
+     * finger, held inside the stick's ring.
+     */
+    private void stickKeys(float x, float y, Set<String> out) {
+        float dx = x - padX, dy = y - padY;
+        float dist = (float) Math.hypot(dx, dy), most = padR * 0.55f;
+        float k = dist > most ? most / dist : 1f;
+        stickDx = dx * k;
+        stickDy = dy * k;
+        if (dist < padR * 0.25f) {
+            return;
+        }
+        double a = Math.toDegrees(Math.atan2(-dy, dx));                      // 0 right, 90 up
+        int sector = (int) Math.floor(((a + 360.0 + 22.5) % 360.0) / 45.0);  // 0 right, 1 up-right, 2 up, ... 7 down-right
+        if (sector == 7 || sector == 0 || sector == 1) out.add("RIGHT");
+        if (sector >= 1 && sector <= 3) out.add("UP");
+        if (sector >= 3 && sector <= 5) out.add("LEFT");
+        if (sector >= 5 && sector <= 7) out.add("DOWN");
     }
 
     /** A short touch on the picture that does not move is a tap on whatever the game drew there. */
@@ -1277,6 +1331,8 @@ public class GameView extends View {
         }
         padHeld.clear();
         tapPointer = -1;
+        stickPointer = -1;                                     // its UP may never come (the editor or another screen takes it)
+        stickDx = stickDy = 0f;
         postInvalidate();
     }
 
@@ -1321,6 +1377,9 @@ public class GameView extends View {
                 out.add("RIGHT");
             }
             return;
+        }
+        if (stick) {
+            return;                                                         // (only the finger that took the stick steers it)
         }
         float dx = x - padX, dy = y - padY;
         if (dx * dx + dy * dy <= padR * padR * 1.4f && dx * dx + dy * dy >= padR * padR * 0.02f) {

@@ -130,6 +130,42 @@ final class ControlSkin {
         arrow(c, "RIGHT", down, x + r * 0.60f, y, 90, r);
     }
 
+    /** Layout D's analog stick: the d-pad's base and ring with a faint arrow at each edge, and a knob at (x + kx, y + ky). */
+    void drawStick(Canvas c, float x, float y, float r, float kx, float ky, boolean held) {
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x66000000);
+        c.drawCircle(x, y + r * 0.05f, r * 1.02f, paint);                      // shadow
+        matrix.setScale(r, r);
+        matrix.postTranslate(x, y);
+        padBase.setLocalMatrix(matrix);
+        paint.setShader(padBase);
+        c.drawCircle(x, y, r, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(dp(1.5f), r * 0.04f));
+        paint.setColor(0xCC8FA9CC);
+        c.drawCircle(x, y, r - paint.getStrokeWidth() / 2f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        java.util.Set<String> none = java.util.Collections.emptySet();
+        arrow(c, "", none, x, y - r * 0.80f, 0, r * 0.6f);                     // which way is which
+        arrow(c, "", none, x, y + r * 0.80f, 180, r * 0.6f);
+        arrow(c, "", none, x - r * 0.80f, y, 270, r * 0.6f);
+        arrow(c, "", none, x + r * 0.80f, y, 90, r * 0.6f);
+        float kr = r * 0.42f, cx = x + kx, cy = y + ky;
+        paint.setColor(0x88000000);
+        c.drawCircle(cx, cy + kr * 0.10f, kr * 1.04f, paint);                  // the knob's shadow
+        paint.setColor(held ? 0xFF3A5A8C : 0xFF2B4163);
+        c.drawCircle(cx, cy, kr, paint);
+        paint.setColor(held ? 0xFF4F78B5 : 0xFF38557F);
+        c.drawCircle(cx, cy - kr * 0.08f, kr * 0.78f, paint);                  // its top, a little lighter
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(dp(1.5f), r * 0.03f));
+        paint.setColor(held ? 0xFFE6EEFB : 0xCC8FA9CC);
+        c.drawCircle(cx, cy, kr, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
     private void arrow(Canvas c, String key, Set<String> down, float x, float y, float deg, float padR) {
         boolean on = down.contains(key);
         float s = padR * 0.20f;

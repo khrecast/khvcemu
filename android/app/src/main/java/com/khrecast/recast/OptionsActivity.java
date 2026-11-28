@@ -117,10 +117,11 @@ public class OptionsActivity extends Activity {
                 + "0 is Status). The picture has a fixed size here. Turning the phone sideways uses the usual controls."));
         col.addView(flipColorRow());
         col.addView(layoutRow());
-        col.addView(note("The game was made for a phone keypad. A: the cross, Action in the middle with an arrow key on each side, Magic and "
-                + "Status below. B: two thumbs, forward and back and Magic and Status at the left, turn and Action at the right. C: one "
-                + "thumb on a d-pad. No diagonals to aim for in A and B. Move and resize every key from the game's menu; each layout keeps "
-                + "its own places, and \"Put the controls back\" returns to the built-in arrangement."));
+        col.addView(note("The game was made for a phone keypad. A (the default): two thumbs, the moving keys split between your thumbs "
+                + "with Action, Magic and Status beside them. B: the cross, the arrow keys together with Action, Magic and Status on the "
+                + "other side. C: one thumb on a d-pad. D: an analog stick, which presses the arrows (diagonals too) the way you push it. "
+                + "Move and resize every key from the game's menu; each layout keeps its own places, and \"Put the controls back\" "
+                + "returns to the built-in arrangement."));
         col.addView(toggle("Small bezel: a bigger picture (needs the flip phone look)", Settings.flipSmallBezel(this), Settings::setFlipSmallBezel));
         col.addView(note("Move and resize the touch controls from the game's menu (Back, then Move the controls): drag a control to "
                 + "move it, pinch it with two fingers to make it bigger or smaller."));
@@ -232,7 +233,7 @@ public class OptionsActivity extends Activity {
         void set(android.content.Context c, boolean v);
     }
 
-    /** "Control layout" with a list of the three touch layouts (smartphone look). */
+    /** "Control layout" with a list of the four touch layouts (smartphone look). */
     private View layoutRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);

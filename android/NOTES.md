@@ -1680,3 +1680,21 @@ A physical arm64 phone with Developer options and USB debugging on is required f
 - Not checked: a real phone, other screen shapes (a tablet, a Chromebook window), the editor dragging the new controls.
   The website's Android pictures and captions (`site/android.html`, `site/assets/android_*.webp`) show the old layouts; they
   describe the released 0.2.0, so retake them when this ships.
+
+## Layouts v2: A two thumbs (default), B cross, C d-pad, D stick (2026-11-15 to 11-28; approved on the S23)
+
+- The owner tried a split layout at the end of a gameplay video and asked for a version of it as the default, and for an
+  analog stick. Letters changed: `Settings.LAYOUT_TWO_THUMB = 0` (A, the default), `LAYOUT_CROSS = 1` (B),
+  `LAYOUT_DPAD = 2` (C), `LAYOUT_STICK = 3` (D); `LAYOUT_NAMES` follow. The choice is now saved as `control_layout2`;
+  `controlLayout()` migrates the old `control_layout` (0 cross -> B, 1 two thumbs -> A, 2 d-pad -> C), then the legacy
+  `two_thumb` key, else A.
+- Sideways A is the owner's split layout on the two 3 x 3 grids: left grid Magic (0,0), up (1,1), left (0,2), Status (1,2);
+  right grid Action (1,0), right (2,1), down (1,2). Upright A is the old B's 4 x 2 grid. Sideways A reads its saved places from
+  `land8` (the old two thumbs' `land6` was against another grid); upright it keeps `port6`. "Put the controls back" clears `land8`.
+- The stick is off while the flip phone is on (`stickLive`), and `releaseAll` resets the stick finger and the knob, since the
+  editor or another screen can swallow its UP. Both found in review.
+- D (`stick`, saved places `land7` / `port7`): the d-pad's place and size, drawn by `ControlSkin.drawStick` (base and ring like
+  the pad, faint edge arrows, a knob of 0.42 r that follows the finger, clamped at 0.55 r). `GameView.trackStick` follows one
+  pointer; `stickKeys` has a dead zone of 0.25 r and eight 45-degree sectors (atan2), so diagonals press two arrows. On the
+  emulator the knob followed the finger and two pushes down moved the title menu to Options.
+- Approved by the owner on the S23 (release-signed test APK installed over the app on 2026-11-28).

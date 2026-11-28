@@ -21,7 +21,7 @@ any audio in an Android emulator. As far as we know, khvcemu is the first
 emulator to play it with its music and sound effects in context.
 
 **Now on Android, for the first time ever with full sound.** The Re:Cast app (a sideloaded
-`.apk`, Android 7 or newer, 64-bit phones and Chromebooks; tested on a Galaxy S23 Ultra, and on emulators for Android 7 and for phones with 16 KB memory pages) runs the same core with touch controls in three layouts, a
+`.apk`, Android 7 or newer, 64-bit phones and Chromebooks; tested on a Galaxy S23 Ultra, and on emulators for Android 7 and for phones with 16 KB memory pages) runs the same core with touch controls in four layouts, a
 2005 flip phone mode with a real keypad, an Action button that shows what it will do, the sound screen
 and save states that move between the PC and the phone. It is on [khrecast.com](https://khrecast.com)
 as one zip with the game files (`KH-ReCast-Android.zip` for phones, `KH-ReCast-Android-x86_64.zip` for Chromebooks and emulators);
