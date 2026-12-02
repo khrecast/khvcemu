@@ -76,8 +76,8 @@ measures how long the world took and sends it as `pt` (seconds). A score with no
 `pt` under the minimum for that world (`MIN_SECONDS` in `worker.js`: Island 6 minutes, Agrabah 10,
 Castle 8, about a quarter of a careful first clear), is answered like any other score but not stored, so the player sees no
 error. Equal scores are ranked by the faster time; the same score with the same time is stored
-once. The emulator sends no `pt` for a run in which a save state was loaded (or after loading one), so such a score is
-not stored: this keeps save-state farming off the board, but it is the client's word, like everything else here.
+once. The emulator sends no `pt` when the player went back to an earlier save state in the run (resuming from the newest
+state still sends `pt`), so such a score is not stored: this keeps save-state farming off the board, but it is the client's word, like everything else here.
 The server also catches the save-state replay from older clients: a second score for the same world with exactly the
 same time, to the second, within a week (`REPLAY_WINDOW`) is that replay (the emulator resends the last time it measured)
 and is not stored. The cost: two different players whose runs of the same world match to the second within the week lose

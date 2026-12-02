@@ -1088,8 +1088,9 @@ class Launcher:
         share_info = ttk.Label(share_row, image=self.icons["info"], cursor="question_arrow")
         share_info.pack(side="left", padx=(6, 0))
         self.tooltip(share_info, "Scores are always kept on your own PC. A score reaches the shared leaderboard only "
-                     "from a run you play from the start of the world to its Summary screen without loading a "
-                     "save state (autosaves count too). A run that used one stays on your own table.")
+                     "from a run in which you never go back to an earlier save state. Continuing from your newest "
+                     "save or autosave is fine. A run in which you go back to an earlier state, or reload a state "
+                     "to retry, stays on your own table.")
         self.share_entry = ttk.Entry(box, textvariable=self.leaderboard)
         self.share_entry.pack(fill="x", padx=6, pady=(2, 4))
 

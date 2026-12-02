@@ -785,6 +785,10 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
                 if played[0] and slots.area_save_allowed():
                     state_action(slots.autosave)
             emu.run_due()
+        notices = getattr(getattr(emu, "playtime", None), "notices", None)
+        while notices:                                # "Score not shared: ..." (already in the log)
+            toast[0], toast[1] = notices.popleft(), time.monotonic() + 6.0
+            dirty[0] = True
         now = time.monotonic()
         if toast[0] and now >= toast[1]:
             toast[0] = ""

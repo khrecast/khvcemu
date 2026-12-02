@@ -70,5 +70,52 @@ class UnreadableStateTests(unittest.TestCase):
         emu.run_due()
 
 
+@unittest.skipUnless(os.environ.get("KH_DUMP"), "needs the game files (KH_DUMP)")
+class ResumeVersusRewindTests(unittest.TestCase):
+    """Continue loads the newest state and is a resume; an older state is a rewind."""
+
+    def boot(self, data_dir, logs):
+        from khvcemu.runtime import Emulator
+        os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+        emu = Emulator(os.environ["KH_DUMP"], data_dir, realtime=False, audio=False, log=logs.append)
+        emu.start()
+        for _ in range(300):
+            emu.advance(10)
+            emu.run_due()
+        return emu
+
+    def test_the_newest_autosave_resumes_and_an_older_one_rewinds(self):
+        import tempfile
+
+        from khvcemu import savestate
+        data = tempfile.mkdtemp()
+        emu = self.boot(data, [])
+        slots = savestate.StateSlots(emu)
+        slots.autosave()
+        slots.autosave()
+        emu.playtime.save()
+        marks = [self.payload(slots.path(s))["playtime_mark"] for s in (0, "auto2")]
+        self.assertEqual(marks[0]["seq"], marks[1]["seq"] + 1, "the second state's number is one higher")
+
+        logs = []
+        fresh = self.boot(data, logs)               # a new process, as Continue starts
+        fresh_slots = savestate.StateSlots(fresh)
+        fresh_slots.load(0)                          # the newest
+        self.assertTrue(any("resumed from the newest save state" in m for m in logs), logs)
+        fresh_slots.load("auto2")
+        self.assertTrue(any("went back to an earlier save state" in m for m in logs), logs)
+
+    @staticmethod
+    def payload(path):
+        import struct
+        import zlib
+
+        from khvcemu.savestate import MAGIC
+        with open(path, "rb") as f:
+            data = f.read()
+        hlen = struct.unpack_from("<I", data, len(MAGIC))[0]
+        return _CompatUnpickler(io.BytesIO(zlib.decompress(data[len(MAGIC) + 4 + hlen:]))).load()
+
+
 if __name__ == "__main__":
     unittest.main()

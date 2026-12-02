@@ -223,6 +223,8 @@ def save_state(emu, path: str, thumbnail: bool = True) -> dict:
                                   (HLE_BASE, HLE_SIZE, max(PAGE, hle_used))):
         memory.append((base, size) + _dump_region(cpu.uc, base, dump_size))
 
+    pt = getattr(emu, "playtime", None)
+    mark = pt.next_mark() if pt is not None else None      # this state's number: the newest one is told from an older one
     payload = {
         "memory": memory,
         "cpu": {"next_trap": cpu._next_trap, "hle_cursor": cpu._hle_cursor},
@@ -237,7 +239,8 @@ def save_state(emu, path: str, thumbnail: bool = True) -> dict:
         "helpers": {"rng": emu.helpers.rng.getstate(), "last_error": emu.helpers.last_error},
         "voices": {p: r for p, r in voices.items() if r},
         "clock_ms": emu.clock_ms(),
-        "playtime_world": getattr(getattr(emu, "playtime", None), "world", None),
+        "playtime_world": getattr(pt, "world", None),
+        "playtime_mark": mark,
     }
     header = {
         "format": FORMAT,
@@ -254,6 +257,8 @@ def save_state(emu, path: str, thumbnail: bool = True) -> dict:
     with open(tmp, "wb") as f:
         f.write(MAGIC + struct.pack("<I", len(hb)) + hb + blob)
     os.replace(tmp, path)
+    if pt is not None:
+        pt.state_written(mark)          # only now: a failed save never advances the number
     if thumbnail:
         _write_thumbnail(emu, os.path.splitext(path)[0] + ".png")
     return header
@@ -268,6 +273,18 @@ def _picklable(v, emu) -> bool:
 
 
 # ----------------------------------------------------------------------------- load
+def _is_newest_file(path: str) -> bool:
+    """True when `path` was modified last of the .khs files in its folder (auto_new.khs, a save in
+    progress, ignored). Used only for a state made before states carried a number."""
+    try:
+        folder = os.path.dirname(os.path.abspath(path))
+        mine = os.path.getmtime(path)
+        return all(os.path.getmtime(os.path.join(folder, n)) <= mine
+                   for n in os.listdir(folder) if n.lower().endswith(".khs") and n.lower() != "auto_new.khs")
+    except OSError:
+        return False
+
+
 def load_state(emu, path: str) -> dict:
     cpu = emu.cpu
     if cpu.depth:
@@ -363,7 +380,9 @@ def load_state(emu, path: str) -> dict:
     emu.overlay = None
     emu.exit_requested = False
     if getattr(emu, "playtime", None):
-        emu.playtime.resync(payload.get("playtime_world"))
+        mark = payload.get("playtime_mark")
+        emu.playtime.resync(payload.get("playtime_world"), mark,
+                            newest_file=_is_newest_file(path) if mark is None else False)
 
     for ptr, rec in payload["voices"].items():
         obj = emu.objects.get(ptr)

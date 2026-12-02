@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Continuing from your newest save state no longer keeps a run off the shared leaderboard.** Since 0.2.0, loading
+  any save state, the autosave and the launcher's Continue included, kept the run off the shared leaderboard without
+  saying so, which is why no score had been stored since early November. Now only going back to an earlier state,
+  or reloading a state to retry after playing on for more than about 10 seconds, does. Runs already marked under the
+  old rule can be shared again, and a finished run can be posted after quitting at the score prompt and continuing
+  (the "finished" mark now survives quitting).
+- **A score that is not shared now says why.** The game window shows a short message (the Android app a toast) and the
+  game log says the same, for a run that went back to an earlier save state, a run that was not timed, and a score that
+  is not higher than one already sent. Before, the refusal was silent and the game showed a rank as if the score
+  were stored.
+
 ## 0.2.1 (2026-11-28)
 
 ### Added

@@ -211,13 +211,120 @@ class PlayTimerTests(unittest.TestCase):
         again.summary()
         self.assertIsNone(again.seconds_for_url(self.URL % "island"))
 
-    def test_a_clear_from_an_earlier_sitting_is_not_sent(self):
+    def test_a_clear_finished_in_an_earlier_sitting_is_sent_after_continue(self):
+        """Quit at the score prompt, press Continue: the state written after the Summary is the newest."""
         self.t.file_opened("island.m3g")
         self.play(400)
         self.t.summary()
+        mark = self.t.next_mark()
+        self.t.state_written(mark)                     # the autosave on quitting, at the score prompt
         again = PlayTimer(FakeEmu(), self.path)
         self.assertEqual(again.clears["island"], 400_000)
-        self.assertIsNone(again.seconds_for_url(self.URL % "island"))
+        self.assertIn("island", again.fair, "fair survives quitting")
+        self.assertFalse(again.resync(None, mark))
+        self.assertEqual(again.seconds_for_url(self.URL % "island"), 400)
+
+    def test_continue_after_quit_keeps_the_run_shareable(self):
+        self.t.file_opened("island.m3g")
+        self.play(200)
+        mark = self.t.next_mark()
+        self.t.state_written(mark)                     # autosave on quit, mid-Island
+        self.t.save()
+        again = PlayTimer(FakeEmu(), self.path)
+        self.assertFalse(again.resync("island", mark))
+        for _ in range(60):
+            again.emu.now += 5_000
+            again.tick()
+        again.summary()
+        self.assertEqual(again.seconds_for_url(self.URL % "island"), 500)
+        self.assertTrue(any("resumed from the newest save state" in m for m in again.emu.logs))
+
+    def test_25_seconds_after_the_last_autosave_a_restore_in_a_new_timer_is_still_shared(self):
+        self.t.file_opened("island.m3g")
+        mark = self.t.next_mark()
+        self.t.state_written(mark)
+        self.play(25)                                  # Android: no autosave within 30 s of the last one
+        self.t.save()
+        again = PlayTimer(FakeEmu(), self.path)
+        self.assertIsNone(again._since_state, "a new timer has no retry counter")
+        self.assertFalse(again.resync("island", mark))
+        for _ in range(80):
+            again.emu.now += 5_000
+            again.tick()
+        again.summary()
+        self.assertIsNotNone(again.seconds_for_url(self.URL % "island"))
+
+    def test_autosave_on_quit_then_continue_in_one_timer_is_a_resume(self):
+        self.t.file_opened("island.m3g")
+        self.play(60)
+        mark = self.t.next_mark()
+        self.t.state_written(mark)                     # the counter restarts at each write
+        self.assertFalse(self.t.resync("island", mark))
+        self.play(400)
+        self.t.summary()
+        self.assertIsNotNone(self.t.seconds_for_url(self.URL % "island"))
+
+    def test_reloading_the_newest_state_after_playing_on_is_a_retry(self):
+        self.t.file_opened("island.m3g")
+        mark = self.t.next_mark()
+        self.t.state_written(mark)
+        self.play(60)
+        self.assertTrue(self.t.resync("island", mark), "60 s of play since it was written")
+        self.play(400)
+        self.t.summary()
+        self.assertIsNone(self.t.seconds_for_url(self.URL % "island"))
+
+    def test_reloading_the_newest_state_within_a_few_seconds_is_not_a_retry(self):
+        self.t.file_opened("island.m3g")
+        mark = self.t.next_mark()
+        self.t.state_written(mark)
+        self.play(5)
+        self.assertFalse(self.t.resync("island", mark))
+        self.play(400)
+        self.t.summary()
+        self.assertIsNotNone(self.t.seconds_for_url(self.URL % "island"))
+
+    def test_loading_an_older_state_is_a_rewind(self):
+        self.t.file_opened("island.m3g")
+        first = self.t.next_mark()
+        self.t.state_written(first)
+        second = self.t.next_mark()
+        self.assertEqual(second["seq"], first["seq"] + 1)
+        self.t.state_written(second)
+        self.assertTrue(self.t.resync("island", first))
+        self.play(400)
+        self.t.summary()
+        self.assertIsNone(self.t.seconds_for_url(self.URL % "island"))
+        self.assertTrue(any("went back to an earlier save state" in m for m in self.emu.logs))
+
+    def test_a_mark_higher_than_the_timer_knows_is_a_resume(self):
+        self.assertFalse(self.t.resync("island", {"seq": 7}))
+        self.assertEqual(self.t.state_seq, 7)
+        self.assertTrue(self.t.resync("island", {"seq": 6}))
+
+    def test_an_older_versions_newest_state_is_a_resume_until_a_marked_state_exists(self):
+        self.assertFalse(self.t.resync("island", None, newest_file=True))
+        self.assertTrue(self.t.resync("island", None, newest_file=False))
+        self.t.state_written(self.t.next_mark())
+        self.assertTrue(self.t.resync("island", None, newest_file=True))
+
+    def test_fair_survives_a_reload_of_the_file(self):
+        self.t.file_opened("island.m3g")
+        self.play(400)
+        self.t.summary()
+        self.assertEqual(PlayTimer(FakeEmu(), self.path).fair, {"island"})
+
+    def test_a_file_from_before_the_fix_loses_its_marks_once(self):
+        import json
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({"totals": {}, "clears": {}, "state_used": ["island"]}, f)
+        old = PlayTimer(FakeEmu(), self.path)
+        self.assertEqual(old.state_used, set())
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({"totals": {}, "clears": {}, "state_used": ["island"], "state_seq": 3}, f)
+        new = PlayTimer(FakeEmu(), self.path)
+        self.assertEqual(new.state_used, {"island"})
+        self.assertEqual(new.state_seq, 3)
 
     def test_a_post_from_a_run_with_a_state_says_it_is_not_shared(self):
         self.t.file_opened("island.m3g")
@@ -272,7 +379,7 @@ class SharedBestTests(unittest.TestCase):
         self.assertEqual(self.share("island", 939), 1000)
         self.clear("island", 900)
         self.assertIsNone(self.share("island", 918), "a lower score is not shared")
-        self.assertTrue(any("does not beat the 939" in m for m in self.emu.logs))
+        self.assertTrue(any("not higher than the 939 already sent" in m for m in self.emu.logs))
         self.clear("island", 1100)
         self.assertIsNone(self.share("island", 939), "the same score in more time is not shared")
         self.clear("island", 800)
@@ -305,6 +412,65 @@ class SharedBestTests(unittest.TestCase):
             json.dump({"totals": {}, "clears": {}, "shared_best": {"island": "junk"}}, f)
         again = PlayTimer(FakeEmu(), self.path)
         self.assertEqual(again.shared_best, {})
+
+
+class NoticeTests(unittest.TestCase):
+    """A score that is not shared says so to the player, once, and a shared one says nothing."""
+    URL = "http://x/disney/rank.php?uid=&aid=KH&lid=%s&s=%d&t=1&u1=1&u2="
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.emu = FakeEmu()
+        self.t = PlayTimer(self.emu, os.path.join(self.tmp.name, "playtime.json"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def clear(self, world="island", seconds=400, rewind=False):
+        self.t.file_opened(world + ".m3g")
+        if rewind:
+            self.t.resync(world)
+        for _ in range(int(seconds * 25)):
+            self.emu.now += 40
+            self.t.tick()
+        self.t.summary()
+
+    def test_a_rewound_run_leaves_one_notice_naming_the_save_state(self):
+        self.clear(rewind=True)
+        self.assertIsNone(self.t.seconds_for_url(self.URL % ("island", 918)))
+        self.assertEqual(len(self.t.notices), 1)
+        self.assertIn("save state", self.t.notices[0])
+        self.assertEqual(sum("not shared" in m and "score 918" in m for m in self.emu.logs), 1)
+
+    def test_a_clean_run_leaves_no_notice(self):
+        self.clear()
+        self.assertEqual(self.t.seconds_for_url(self.URL % ("island", 918)), 400)
+        self.assertEqual(len(self.t.notices), 0)
+
+    def test_an_unmeasured_world_says_it_was_not_timed(self):
+        self.assertIsNone(self.t.seconds_for_url(self.URL % ("castle", 5)))
+        self.assertEqual(len(self.t.notices), 1)
+        self.assertIn("not timed", self.t.notices[0])
+
+    def test_a_high_scores_update_leaves_no_notice_and_no_log_line(self):
+        url = "http://x/disney/rankex.php?uid=a&lid=island,agrabah&s=1500,700"
+        self.assertIsNone(self.t.seconds_for_url(url))
+        self.assertEqual(len(self.t.notices), 0)
+        self.assertEqual(self.emu.logs, [])
+
+    def test_the_shared_best_notice_never_claims_the_board_has_the_score(self):
+        self.clear()
+        url = self.URL % ("island", 939)
+        self.t.shared(url, self.t.seconds_for_url(url))
+        self.clear(seconds=300)
+        self.assertIsNone(self.t.seconds_for_url(self.URL % ("island", 918)))
+        self.assertEqual(len(self.t.notices), 1)
+        note = self.t.notices[0]
+        self.assertIn("not higher than", note)
+        self.assertIn("already sent", note)
+        for bad in ("already shared", "on the board"):
+            self.assertNotIn(bad, note)
+            self.assertFalse(any(bad in m for m in self.emu.logs), self.emu.logs)
 
 
 class SummaryStatsTests(unittest.TestCase):

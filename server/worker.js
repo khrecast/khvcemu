@@ -47,7 +47,7 @@ export const MIN_SECONDS = { training: 60, island: 360, wonderland: 360, agrabah
 // post inside the window is NOT an error: the game is told the rank the score would have had
 // and the score is simply not stored, so nobody can tell it was dropped.
 const COOLDOWN = 600;
-// A save state loaded at a Summary screen makes the emulator post again with the time of the run
+// Older clients: going back to an earlier save state at a Summary screen makes the emulator post again with the time of the run
 // it already posted (the last clear time it measured), so a second score for the same world with
 // exactly the same time, to the second, within a week, is that replay and is not stored. Two real
 // runs matching to the second inside a week are rare enough to accept losing one.
@@ -192,7 +192,7 @@ async function storeRank(db, q, ip, salt, now) {
   const dup = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND score = ? AND secs = ? LIMIT 1")
     .bind(lid, score, secs).first();
   if (dup) return "dup";
-  // the same world and the same time within a week: a save state replaying a run already posted
+  // the same world and the same time within a week: an older client replaying a run already posted after going back to an earlier save state
   const replay = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND secs = ? AND posted > ? LIMIT 1")
     .bind(lid, secs, now - REPLAY_WINDOW).first();
   if (replay) return "replay";

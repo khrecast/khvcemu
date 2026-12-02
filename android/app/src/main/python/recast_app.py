@@ -228,6 +228,9 @@ class _Game:
                     time.sleep(0.02)
                     continue
                 self._handle_states()
+                notices = emu.playtime.notices                     # "Score not shared: ..." (already in the log)
+                while notices:
+                    self.messages.append(notices.popleft())
                 emu.run_due()
                 due = emu.next_due()
                 wait = 0.002 if due is None else (due - emu.clock_ms()) / 1000
