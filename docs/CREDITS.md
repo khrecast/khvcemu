@@ -25,7 +25,7 @@ Chapter 2, *Alice in Wonderland*, has never been recovered. See the
 
 | Who | What they did | Where |
 | --- | --- | --- |
-| **Ian Livingstone** (credited in game as "MTS - Mediathemes & Sound") | Composed the music and sound, 2004-2005, and answered 13th Vessel's questions about it. | [Wikipedia](https://en.wikipedia.org/wiki/Ian_Livingstone_(composer)), [KH Database credits](https://www.khdatabase.com/Forum:Note_05:_Game_Credits_(KH_VCast)), [@ianliv on X](https://x.com/ianliv) (from the video description) |
+| **Ian Livingstone** (credited in game as "MTS - Mediathemes & Sound") | Composed the music and sound, 2004-2005, and answered 13th Vessel's questions about it. | [His website](https://ianlivingstone.net), [Wikipedia](https://en.wikipedia.org/wiki/Ian_Livingstone_(composer)), [KH Database credits](https://www.khdatabase.com/Forum:Note_05:_Game_Credits_(KH_VCast)), [@ianliv on X](https://x.com/ianliv) (from the video description) |
 | **13th Vessel** (YouTube) | Contacted the composer, who sent the original music files and answered questions (the interview is quoted on the [website](../site/index.html)). Posted the complete original soundtrack, and was credited in 2016 for making the game's 3D models viewable. | [Channel](https://www.youtube.com/@13thVessel), [Complete Original Soundtrack](https://www.youtube.com/watch?v=__ZbGHQslmw) |
 | **Aid1043** (YouTube, KHInsider) | Made the 2025 "Authentic Restoration" soundtrack, rendering the original MIDI files through a Qualcomm CMX 4.1 soundfont, and uploaded it to KHInsider (June 2025, 12 tracks including Wonderland). The Wonderland theme included with the Re:Cast installers is their rendering of that track. | [Channel](https://www.youtube.com/@Aid1043), [KHInsider album](https://downloads.khinsider.com/game-soundtracks/album/kingdom-hearts-v-cast-mobile-gamerip-2005), [Agrabah (Authentic Restoration)](https://www.youtube.com/watch?v=Kmpcy8NgJ6c) |
 | **Spoofer's Domain** (YouTube) | Recorded the soundtrack on a Roland Sound Canvas SC-55. | [Channel](https://www.youtube.com/@spoofersdomain9185), [the recording](https://www.youtube.com/watch?v=K23slpIjn-U) |
@@ -111,11 +111,9 @@ link above. Worth checking before anyone is linked:
   soundtrack. Their channel could not be identified from here.
 * **"Scrooge McDuck"** (KHInsider): the Lost Media Wiki says they posted a full
   playthrough of the Castle chapter on YouTube in April 2022. No channel found.
-* **Ian Livingstone's own site or interview pages**: a search turned up an interview
-  at The Sound Architect (thesoundarchitect.co.uk/ianlivingstone) that could not be
-  opened from here, so it is not linked.
+* **Ian Livingstone's interview** at The Sound Architect (thesoundarchitect.co.uk):
+  the site's security certificate is broken, so it is not linked. His own site,
+  ianlivingstone.net, is linked above (checked 2026-11-28).
 * **Wedge, Cbajd5, Eriyu and kraze1984** use pseudonyms on forums and imageboards;
   they are credited by name with links to the posts that record their work, not to
   personal pages.
-* **Who may want a link**: these are individuals' own channels. It is courteous to
-  tell people they are being credited before the site goes public.
