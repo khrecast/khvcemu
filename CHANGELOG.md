@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-02)
 
 ### Fixed
 - **Continuing from your newest save state no longer keeps a run off the shared leaderboard.** Since 0.2.0, loading

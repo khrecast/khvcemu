@@ -66,7 +66,7 @@ def main():
     ap.add_argument("--apk", required=True)
     ap.add_argument("--abi", required=True, choices=sorted(WHO))
     ap.add_argument("--out", required=True)
-    ap.add_argument("--version", default="0.2.1")
+    ap.add_argument("--version", default="0.2.2")
     ap.add_argument("--game-from", help="an earlier KH-ReCast-Android zip to take the game files from")
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
