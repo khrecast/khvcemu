@@ -40,7 +40,8 @@ The retry rule relies on Continue and the Android restore always loading into a 
 (desktop Continue starts a new game process; an Android restore is a new process or a new
 _Game, hence a new Emulator): there the retry counter starts unset, so it never fires. A state
 write resets the counter to 0, so autosave-on-quit and then Continue reads 0 s even within
-one process.
+one process. Only a write resets it: a load starts it when it is unset but never restarts it,
+so loading another state in between cannot hide a retry.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ OLD_CSV_HEADER = "when,world,score,play_seconds,game_t"      # before clears wer
 SUMMARY_LABELS = {"Munny": "munny", "EXP": "exp", "Level": "level", "Score": "score"}   # as the game draws them
 MAX_GAP_MS = 60_000          # a longer silence between frames is not play (a stall, a prompt)
 SAVE_EVERY_MS = 30_000
-RESUME_SLACK_MS = 10_000     # reloading the newest state after more game clock than this since it was written or loaded is a retry
+RESUME_SLACK_MS = 10_000     # reloading the newest state after more game clock than this since a state was last written is a retry (a load in between does not restart the count)
 NOTICES_MAX = 4              # newest "not shared" lines kept for the player; a run with no window never drains them
 
 
@@ -76,7 +77,7 @@ class PlayTimer:
         self.fair: set = set()        # worlds whose last clear may be posted: finished without going back (kept in the file)
         self.state_seq = 0            # the number of the newest save state this data folder has written (kept in the file)
         self.notices: collections.deque = collections.deque(maxlen=NOTICES_MAX)   # what to tell the player (drained by the window or the app; capped, since headless runs never drain it)
-        self._since_state = None      # game clock ms since a state was written or loaded by this timer; None: neither yet
+        self._since_state = None      # game clock ms since this timer last wrote a state, or since its first load if it wrote none; None: neither yet (a later load never restarts it)
         self.shared_best: dict = {}   # world -> [score, seconds] of the best run this copy has shared (kept in the file)
         self._label = None            # (stat, y) of the label just drawn, waiting for its number
         self._unsaved = 0
@@ -162,8 +163,9 @@ class PlayTimer:
         this timer lost track, and state_seq is raised to it). A state with no number (made by an
         older version) is the newest only while state_seq is 0 and `newest_file` says it is the
         most recently modified state in its folder. Either way, reloading the newest state counts
-        as a rewind (a retry) when more than RESUME_SLACK_MS of game clock ran since a state was
-        written or loaded by this timer. Continue and the Android restore always load into a new
+        as a rewind (a retry) when more than RESUME_SLACK_MS of game clock ran since this timer
+        last wrote a state (before any write: since its first load; a load in between never
+        restarts it). Continue and the Android restore always load into a new
         PlayTimer, where that counter is None, and a state write resets it to 0, so neither
         is ever a retry."""
         if isinstance(mark, dict) and isinstance(mark.get("seq"), int):
@@ -177,7 +179,8 @@ class PlayTimer:
             rewind = True                 # reloaded to retry after playing on: the counter is None after Continue or a restore
         self.world = world
         self.last = self.emu.clock_ms()
-        self._since_state = 0
+        if self._since_state is None:
+            self._since_state = 0     # a load starts the retry count but never restarts it
         if rewind:
             self.fair.clear()
             if world:

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- **Loading an older save state first, or reloading again and again within a few seconds, no longer hides a retry.**
+  Such a run stays off the shared leaderboard and says so; Continue still shares.
 - **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
   tests never show them, so only the newest four are kept; the game log still lists every one.
 
