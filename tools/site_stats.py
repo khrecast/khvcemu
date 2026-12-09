@@ -49,7 +49,7 @@ OS_NAMES = {"windows": "Windows", "mac": "Mac", "linux": "Linux", "android": "An
 POST_NAMES = {"ok": "Stored on the board", "notime": "Not stored: no play time sent", "short": "Not stored: shorter than the world's minimum",
               "stats": "Not stored: Munny and EXP don't make the score", "dup": "Not stored: the same run sent again",
               "replay": "Not stored: a save state replaying a run", "daycap": "Not stored: the day's limit was reached",
-              "cooldown": "Not stored: a second score within 10 minutes", "invalid": "Refused: not a real world or score"}
+              "cooldown": "Not stored: sender's limit (10 min, 20 a day)", "invalid": "Refused: not a real world or score"}
 POST_DEVICE_NAMES = {"windows": "Windows", "mac": "Mac", "linux": "Linux", "android": "Android", "other": "Something else",
                      "none": "Not said (an older Re:Cast)"}
 COUNTRIES = {

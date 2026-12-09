@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert";
-import worker, { reply, validLevel, validScore, validStats, MAX_SCORE, MAX_SCORES_PER_DAY, SITE_EVENTS, POST_COUNT_CEILING } from "./worker.js";
+import worker, { reply, validLevel, validScore, validStats, addressPrefix, MAX_SCORE, MAX_SCORES_PER_DAY, SITE_EVENTS, POST_COUNT_CEILING } from "./worker.js";
 import { ownerEmail } from "./feedback.js";
 
 // the database as it was before the Munny/EXP/level columns (what the live one is until migrated)
@@ -171,6 +171,21 @@ await check("older scores without a time still show, after timed ones of the sam
   assert.strictEqual(e2, "*r|ok|anon~|island~1", "the Score screen cannot split a tie, so it shares the place");
 });
 
+await check("an IPv6 address counts by its /56 network; IPv4 and junk stay whole", async () => {
+  assert.strictEqual(addressPrefix("2001:db8::1"), "2001:0db8:0000:0000::/56");
+  assert.strictEqual(addressPrefix("2001:0DB8:0:1FF:0:0:0:1"), "2001:0db8:0000:0100::/56");
+  assert.strictEqual(addressPrefix("fe80::1%eth0"), "fe80:0000:0000:0000::/56");
+  assert.strictEqual(addressPrefix("::ffff:1.2.3.4"), "1.2.3.4");
+  for (const same of ["1.2.3.4", "junk", "1:2:3"]) assert.strictEqual(addressPrefix(same), same);
+  const e = env();
+  const n = () => e.DB.prepare("SELECT COUNT(*) AS n FROM scores").first().n;
+  await get(e, rank("island", 500), "2001:db8:0:1::1");
+  await get(e, rank("island", 600, 610), "2001:db8:0:ff::2");
+  assert.strictEqual(n(), 1, "one home, one wait");
+  await get(e, rank("island", 700, 620), "2001:db8:0:100::1");
+  assert.strictEqual(n(), 2, "the next /56 is another sender");
+});
+
 await check("a refused repeat does not extend the wait", async () => {
   const e = env();
   await get(e, rank("island", 500), "7.7.7.7");
@@ -202,6 +217,30 @@ await check("a replayed time (a save state at a Summary) is not stored, a new ti
   e.DB.prepare("UPDATE scores SET posted = posted - 8 * 86400").run();    // more than a week later
   await get(e, rank("island", 930, 1590));
   assert.deepStrictEqual(rows().length, 4, "an old time no longer blocks");
+  await get(e, rank("island", 931, 1590) + "&vr=0.2.2");
+  assert.strictEqual(rows().length, 5, "a newer client is never checked for replays");
+  await get(e, rank("island", 932, 1592) + "&vr=0.2.2");
+  await get(e, rank("island", 933, 1592));
+  assert.strictEqual(rows().length, 7, "a score with a version blocks no one");
+  await get(e, rank("island", 934, 1590));
+  assert.strictEqual(rows().length, 7, "a score without one still blocks an older client");
+});
+
+await check("an address may have 20 scores stored a day, then waits for the day to pass", async () => {
+  const e = env();
+  const n = () => e.DB.prepare("SELECT COUNT(*) AS n FROM scores").first().n;
+  for (let i = 0; i < 20; i++) {
+    await get(e, rank("island", 100 + i, 600 + i), "8.8.8.8");
+    e.DB.prepare("UPDATE recent SET seen = seen - 601").run();
+  }
+  assert.strictEqual(n(), 20);
+  await get(e, rank("island", 200, 700), "8.8.8.8");
+  assert.strictEqual(n(), 20, "the 21st is not stored");
+  await get(e, rank("island", 300, 701));
+  assert.strictEqual(n(), 21, "another address is unaffected");
+  e.DB.prepare("UPDATE recent SET seen = seen - 86400").run();
+  await get(e, rank("island", 400, 702), "8.8.8.8");
+  assert.strictEqual(n(), 22, "a day later it may post again");
 });
 
 await check("at most MAX_SCORES_PER_DAY are stored a day", async () => {
@@ -510,6 +549,12 @@ await check("helpers", () => {
   assert.strictEqual(validLevel("island|evil"), null);
   assert.strictEqual(validScore("12"), 12);
   assert.strictEqual(validScore("1.5"), null);
+});
+
+await check("two posts sent at once from one address store one score", async () => {
+  const e = env();
+  await Promise.all([get(e, rank("island", 500), "6.6.6.6"), get(e, rank("island", 600, 610), "6.6.6.6")]);
+  assert.strictEqual(e.DB.prepare("SELECT COUNT(*) AS n FROM scores").first().n, 1);
 });
 
 // ------------------------------------------------------------------ the feedback board (feedback.js)

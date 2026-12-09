@@ -17,8 +17,9 @@
 // kind of device and Re:Cast version it came from) and nothing else, so a rank is simply "where
 // this score falls among all scores posted for that level".
 //
-// The only IP-derived values are salted hashes used to rate-limit posts: for scores kept ten
-// minutes, for the feedback board (feedback.js) kept an hour, then deleted. See server/README.md.
+// The only IP-derived values are salted hashes used to rate-limit posts: for scores kept a day
+// (an IPv6 sender by its /56 network), for the feedback board (feedback.js) kept an hour, then
+// deleted. See server/README.md.
 
 import { handleFeedback } from "./feedback.js";
 
@@ -51,11 +52,15 @@ const COOLDOWN = 600;
 // it already posted (the last clear time it measured), so a second score for the same world with
 // exactly the same time, to the second, within a week, is that replay and is not stored. Two real
 // runs matching to the second inside a week are rare enough to accept losing one.
+// Only posts without a Re:Cast version (vr, sent since 0.2.0) can be replays, so only they are checked, and only
+// against scores stored without one: no score, planted or by chance, can block a newer client.
 export const REPLAY_WINDOW = 7 * 24 * 60 * 60;
-// At most this many scores are stored per day, all worlds together, so a flood (many addresses,
-// a script) cannot fill the board in one go. Far above what real players post; past it a post is
-// answered as usual and not stored.
-export const MAX_SCORES_PER_DAY = 200;
+// At most this many scores are stored per day, all worlds together: the last resort behind each
+// address's daily cap below (a flood needs 50 addresses a day to reach it). Far above what real
+// players post; past it a post is answered as usual and not stored.
+export const MAX_SCORES_PER_DAY = 1_000;
+// At most this many scores from one address (an IPv6 /56) a day; its salted hash is kept a day to count them.
+export const MAX_SCORES_PER_ADDRESS_DAY = 20;
 // The kind of device a score came from (`pl`) and the Re:Cast version (`vr`), sent by newer
 // clients. The board shows the kind of device with each score; the version is kept, not shown.
 export const DEVICES = new Set(["windows", "mac", "linux", "android", "other"]);
@@ -148,23 +153,65 @@ async function hasScores(db, lid) {
   return !!row;
 }
 
+const PREFIX = 56;
+
+/** The part of an address that counts as one sender. An IPv4 address (or anything that is not a
+ *  clear IPv6 address) is returned unchanged. A home is given a /56 and each phone a /64 inside its
+ *  carrier's block (RIPE-690), so one IPv6 sender is a /56: the first PREFIX bits, as "xxxx:xxxx:xxxx:xx00::/56".
+ *  Exported so feedback.js can use it later (deep review m11). */
+export function addressPrefix(ip) {
+  if (!ip.includes(":")) return ip;
+  let text = ip.split("%")[0];
+  let tail = [];
+  const dotted = text.match(/^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (dotted) {
+    const parts = dotted[2].split(".").map(Number);
+    if (parts.some((p) => p > 255)) return ip;
+    text = dotted[1] + ((parts[0] << 8) | parts[1]).toString(16) + ":" + ((parts[2] << 8) | parts[3]).toString(16);
+    if (/^::ffff:/i.test(dotted[1]) && dotted[1].length === 7) return dotted[2];
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return ip;
+  const head = halves[0] === "" ? [] : halves[0].split(":");
+  tail = halves.length === 2 && halves[1] !== "" ? halves[1].split(":") : [];
+  let groups;
+  if (halves.length === 2) {
+    const fill = 8 - head.length - tail.length;
+    if (fill < 1) return ip;
+    groups = [...head, ...Array(fill).fill("0"), ...tail];
+  } else {
+    groups = head;
+  }
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return ip;
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    let v = parseInt(groups[i], 16);
+    const keep = Math.max(0, Math.min(16, PREFIX - 16 * i));
+    v = keep === 16 ? v : (v >> (16 - keep)) << (16 - keep);
+    out.push(v.toString(16).padStart(4, "0"));
+  }
+  return `${out.join(":")}::/${PREFIX}`;
+}
+
 /** A salted, truncated hash of the address, so posts can be rate-limited without
  *  keeping anything that identifies a visitor. */
 async function ipKey(ip, salt) {
-  const data = new TextEncoder().encode(`${salt}:${ip}`);
+  const data = new TextEncoder().encode(`${salt}:${addressPrefix(ip)}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** True if this address already had a score accepted in the last ten minutes. Only accepted
- *  posts start the clock, so repeating does not extend the wait. */
+/** True if this address already had a score accepted in the last ten minutes, or
+ *  MAX_SCORES_PER_ADDRESS_DAY in the last day. Only accepted posts start the clock, so repeating
+ *  does not extend the wait. The check and the insert are one statement, so two posts sent at once
+ *  cannot both pass. */
 async function inCooldown(db, ip, salt, now) {
   const key = await ipKey(ip, salt);
-  await db.prepare("DELETE FROM recent WHERE seen <= ?").bind(now - COOLDOWN).run();
-  const row = await db.prepare("SELECT 1 FROM recent WHERE k = ? LIMIT 1").bind(key).first();
-  if (row) return true;
-  await db.prepare("INSERT INTO recent (k, seen) VALUES (?, ?)").bind(key, now).run();
-  return false;
+  await db.prepare("DELETE FROM recent WHERE seen <= ?").bind(now - 86400).run();
+  const r = await db.prepare("INSERT INTO recent (k, seen) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM recent WHERE k = ? AND seen > ?)"
+    + " AND (SELECT COUNT(*) FROM recent WHERE k = ? AND seen > ?) < ?")
+    .bind(key, now, key, now - COOLDOWN, key, now - 86400, MAX_SCORES_PER_ADDRESS_DAY).run();
+  return !(r?.meta?.changes ?? r?.changes ?? 0);   // nothing inserted: still waiting (and if the database says nothing, assume so)
 }
 
 async function handleRank(db, q, ip, salt, now) {
@@ -192,13 +239,16 @@ async function storeRank(db, q, ip, salt, now) {
   const dup = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND score = ? AND secs = ? LIMIT 1")
     .bind(lid, score, secs).first();
   if (dup) return "dup";
-  // the same world and the same time within a week: an older client replaying a run already posted after going back to an earlier save state
-  const replay = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND secs = ? AND posted > ? LIMIT 1")
-    .bind(lid, secs, now - REPLAY_WINDOW).first();
-  if (replay) return "replay";
+  if (validDevice(q).version === null) {
+    // the same world and the same time within a week: an older client replaying a run already posted after going back to an earlier save state
+    const replay = await db.prepare("SELECT 1 FROM scores WHERE lid = ? AND secs = ? AND posted > ?"
+      + ((await hasColumn(db, "version")) ? " AND version IS NULL" : "") + " LIMIT 1")
+      .bind(lid, secs, now - REPLAY_WINDOW).first();
+    if (replay) return "replay";
+  }
   const today = await db.prepare("SELECT COUNT(*) AS n FROM scores WHERE posted > ?").bind(now - 86400).first();
   if ((today?.n ?? 0) >= MAX_SCORES_PER_DAY) return "daycap";
-  if (await inCooldown(db, ip, salt, now)) return "cooldown";   // one score per address per ten minutes
+  if (await inCooldown(db, ip, salt, now)) return "cooldown";   // one score per address per ten minutes, MAX_SCORES_PER_ADDRESS_DAY a day
 
   const aid = String(q.get("aid") || "KH").slice(0, 8);
   const { device, version } = validDevice(q);

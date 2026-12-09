@@ -15,8 +15,8 @@ CREATE TABLE IF NOT EXISTS scores (
 );
 CREATE INDEX IF NOT EXISTS scores_lid ON scores (lid, score);
 
--- Rate limiting only: a salted, truncated hash of the posting address, deleted
--- after ten minutes. Nothing here can be turned back into an IP or a person.
+-- Rate limiting only: a salted, truncated hash of the posting address (an IPv6 address by its /56),
+-- deleted after a day. Nothing here can be turned back into an IP or a person.
 CREATE TABLE IF NOT EXISTS recent (
   k    TEXT    NOT NULL,
   seen INTEGER NOT NULL

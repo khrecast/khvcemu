@@ -16,12 +16,13 @@ anyone is, and doesn't try to.
 * A row is **(level, score, seconds, Munny, EXP, level reached, kind of device, Re:Cast version)**. There is no player column.
 * The game needs a player-id field in the reply, so everybody is told `anon`.
 * The only value derived from an address is a salted, truncated hash used to
-  limit each address to one score every ten minutes (a world takes far longer, so a
+  limit each address to one score every ten minutes and 20 a day (an IPv6 address
+  counts by its /56 network, the block a home is usually given; a world takes far longer than ten minutes, so a
   real player never notices; a second post inside the window is quietly not stored). It
-  is deleted after ten minutes. (The feedback board below keeps a similar hash for an hour, for its own limit.)
+  is deleted after a day. (The feedback board below keeps a similar hash for an hour, for its own limit.)
 
 Scores come from the player's own machine, so they can be made up. Levels and
-scores are range-checked, an identical score for the same world is stored once, and posting is limited to one score per address per ten minutes, which is enough to keep
+scores are range-checked, an identical score for the same world is stored once, and posting is limited to one score per address per ten minutes and 20 a day, which is enough to keep
 the table tidy; it is not, and can't be, a competitive ranking.
 
 ## Deploying
@@ -81,9 +82,9 @@ state still sends `pt`), so such a score is not stored: this keeps save-state fa
 The server also catches the save-state replay from older clients: a second score for the same world with exactly the
 same time, to the second, within a week (`REPLAY_WINDOW`) is that replay (the emulator resends the last time it measured)
 and is not stored. The cost: two different players whose runs of the same world match to the second within the week lose
-the later score, silently (about 1 in 3,000 per pair of posts, given how spread the times are; more as the board gets busy).
-Newer clients no longer send such replays, so `REPLAY_WINDOW` can be shortened or the check dropped once old installers
-are gone. At most `MAX_SCORES_PER_DAY` (200) scores are stored a day, all worlds together. Newer clients also
+the later score, silently (only for installers before 0.2.0, see below; about 1 in 3,000 per pair of posts, given how spread the times are; more as the board gets busy).
+Newer clients no longer send such replays. Only posts without a version (installers before 0.2.0) are checked, and only against scores posted without one, so no score can block a newer client. `REPLAY_WINDOW` can be shortened or the check dropped once old installers
+are gone. At most `MAX_SCORES_PER_DAY` (1,000) scores are stored a day, all worlds together, and at most `MAX_SCORES_PER_ADDRESS_DAY` (20) from one address. Newer clients also
 send the kind of device (`pl`: windows, mac, linux, android, other) and the Re:Cast version (`vr`); they are stored in
 the `device` and `version` columns (`migrate_003_device_feedback.sql`); the board shows the device, never the version.
 Older scores that have no time still show, after timed ones. The minimums come from real first clears
@@ -194,7 +195,7 @@ cannot tell "nobody posted" from "posts were refused". So each `rank.php` reques
 `site_stats` table, to today's count for what happened to it (`POST_OUTCOMES` in `worker.js`): `post:ok` (stored),
 `post:notime` (no play time sent), `post:short` (a time below the world's minimum, or over a day), `post:stats`
 (Munny and EXP that do not make the score), `post:dup`, `post:replay`, `post:daycap`, `post:cooldown` (the refusals
-above) or `post:invalid` (not a real world or score). It also adds one to `postdev:<device>`, the kind of device the
+above; `post:cooldown` is either limit of one address) or `post:invalid` (not a real world or score). It also adds one to `postdev:<device>`, the kind of device the
 post said it came from (`windows`, `mac`, `linux`, `android`, `other`, or `none` from older clients that do not say). Nothing
 else is kept: not the address, the score, the time or the version. Each name stops at 500 a day
 (`POST_COUNT_CEILING`), so a script posting in a loop can add at most about 7,500 writes a day (nine outcomes and
