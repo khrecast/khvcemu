@@ -251,6 +251,35 @@ class MuteIconTests(unittest.TestCase):
         self.assertTrue((a != np.array((40, 90, 60))).any())
 
 
+class NoticeDrainTests(unittest.TestCase):
+    def test_every_notice_is_taken_and_the_newest_is_shown_for_six_seconds(self):
+        import collections
+        import types
+        from khvcemu.frontend import drain_notices
+        notices = collections.deque(["a", "b"])
+        emu = types.SimpleNamespace(playtime=types.SimpleNamespace(notices=notices))
+        toast = ["", 0.0]
+        self.assertTrue(drain_notices(emu, toast, 100.0))
+        self.assertEqual(len(notices), 0)
+        self.assertEqual(toast, ["b", 106.0])
+
+    def test_nothing_to_take_changes_nothing(self):
+        import collections
+        import types
+        from khvcemu.frontend import drain_notices
+        emu = types.SimpleNamespace(playtime=types.SimpleNamespace(notices=collections.deque()))
+        toast = ["x", 5.0]
+        self.assertFalse(drain_notices(emu, toast, 100.0))
+        self.assertEqual(toast, ["x", 5.0])
+
+    def test_an_emulator_without_a_play_timer_changes_nothing(self):
+        import types
+        from khvcemu.frontend import drain_notices
+        toast = ["x", 5.0]
+        self.assertFalse(drain_notices(types.SimpleNamespace(), toast, 100.0))
+        self.assertEqual(toast, ["x", 5.0])
+
+
 class DisclaimerTests(unittest.TestCase):
     def test_launcher_and_web_page_carry_the_same_disclaimer(self):
         import os
@@ -269,6 +298,15 @@ class DisclaimerTests(unittest.TestCase):
         with open(java, encoding="utf-8") as f:
             source = f.read()
         self.assertIn('static final String DISCLAIMER = "' + DISCLAIMER + '";', source)      # the constant itself, on one line
+
+
+class ShareHintTests(unittest.TestCase):
+    def test_the_sharing_tooltip_keeps_continue_fine_and_a_rewind_off_the_board(self):
+        from khvcemu.launcher import SHARE_HINT
+        for phrase in ("Continuing from your newest save or autosave is fine",
+                       "never go back to an earlier save state",
+                       "stays on your own table"):
+            self.assertIn(phrase, SHARE_HINT)
 
 
 class ControlsTests(unittest.TestCase):

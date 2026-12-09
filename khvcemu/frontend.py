@@ -339,6 +339,16 @@ def draw_toast(pygame, screen, text: str, font_cache: dict):
     screen.blit(surf, (bx + size, by + size // 2))
 
 
+def drain_notices(emu, toast: list, now: float) -> bool:
+    """Show the newest "Score not shared" line (already in the log) as the toast; True if there was one."""
+    notices = getattr(getattr(emu, "playtime", None), "notices", None)
+    took = False
+    while notices:
+        toast[0], toast[1] = notices.popleft(), now + 6.0
+        took = True
+    return took
+
+
 def screenshot_label(path: str) -> str:
     """What the F12 message says: the file and the folder it is in, never a whole long path."""
     path = os.path.abspath(path)
@@ -785,9 +795,7 @@ def run_window(emu, scale: int = 0, title: str = "Kingdom Hearts Re:Cast", shots
                 if played[0] and slots.area_save_allowed():
                     state_action(slots.autosave)
             emu.run_due()
-        notices = getattr(getattr(emu, "playtime", None), "notices", None)
-        while notices:                                # "Score not shared: ..." (already in the log)
-            toast[0], toast[1] = notices.popleft(), time.monotonic() + 6.0
+        if drain_notices(emu, toast, time.monotonic()):   # "Score not shared: ..." (already in the log)
             dirty[0] = True
         now = time.monotonic()
         if toast[0] and now >= toast[1]:

@@ -60,6 +60,7 @@ SUMMARY_LABELS = {"Munny": "munny", "EXP": "exp", "Level": "level", "Score": "sc
 MAX_GAP_MS = 60_000          # a longer silence between frames is not play (a stall, a prompt)
 SAVE_EVERY_MS = 30_000
 RESUME_SLACK_MS = 10_000     # reloading the newest state after more game clock than this since it was written or loaded is a retry
+NOTICES_MAX = 4              # newest "not shared" lines kept for the player; a run with no window never drains them
 
 
 class PlayTimer:
@@ -74,7 +75,7 @@ class PlayTimer:
         self.state_used: set = set()  # worlds whose current run had a save state loaded (kept in the file)
         self.fair: set = set()        # worlds whose last clear may be posted: finished without going back (kept in the file)
         self.state_seq = 0            # the number of the newest save state this data folder has written (kept in the file)
-        self.notices: collections.deque = collections.deque()   # what to tell the player (drained by the window or the app)
+        self.notices: collections.deque = collections.deque(maxlen=NOTICES_MAX)   # what to tell the player (drained by the window or the app; capped, since headless runs never drain it)
         self._since_state = None      # game clock ms since a state was written or loaded by this timer; None: neither yet
         self.shared_best: dict = {}   # world -> [score, seconds] of the best run this copy has shared (kept in the file)
         self._label = None            # (stat, y) of the label just drawn, waiting for its number

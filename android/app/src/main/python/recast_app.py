@@ -159,6 +159,12 @@ class _Game:
     def _log(line):
         print("[core]", line, flush=True)
 
+    def _drain_notices(self):
+        """Move the core's "Score not shared" lines (already in the log) to the messages the app shows."""
+        notices = self.emu.playtime.notices
+        while notices:
+            self.messages.append(notices.popleft())
+
     def _run(self):
         emu = self.emu
         prof = None
@@ -228,9 +234,7 @@ class _Game:
                     time.sleep(0.02)
                     continue
                 self._handle_states()
-                notices = emu.playtime.notices                     # "Score not shared: ..." (already in the log)
-                while notices:
-                    self.messages.append(notices.popleft())
+                self._drain_notices()                              # "Score not shared: ..." (already in the log)
                 emu.run_due()
                 due = emu.next_due()
                 wait = 0.002 if due is None else (due - emu.clock_ms()) / 1000

@@ -1040,6 +1040,11 @@ best this copy already shared goes out, and each shared score carries `pl=androi
 from `sys.getandroidapilevel` or the `ANDROID_DATA` variable) and `vr=` the core version. The app's own version name
 (0.1.0) is not sent. Not yet run on the phone.
 
+**Superseded in 0.2.2 (2026-12-02):** loading a save state no longer keeps a run off the board by itself. Continuing
+from the newest autosave (the app restored after being closed included) is a resume and is shared; only a rewind, as
+the `khvcemu/playtime.py` docstring defines it, is kept off, and the app then shows a toast saying the score was not
+shared (see `docs/plans/autosave-continue-shares.md`).
+
 ## Wider device support: the user's answers and the plan (2026-11-03)
 
 **Answers (do not ask again):** support (a) 16 KB-page phones, (b) x86_64 (Chromebooks, PC emulators), (c) Android 7

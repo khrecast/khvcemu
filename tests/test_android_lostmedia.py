@@ -197,5 +197,25 @@ class LostMediaCoreTests(unittest.TestCase):
         self.assertEqual(g.emu.events, [("down", AVK["SOFT1"])])
 
 
+class NoticeDrainCoreTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.core = load_core()
+
+    def test_every_notice_moves_to_the_apps_messages(self):
+        g = make_game(self.core)
+        g.emu.playtime = types.SimpleNamespace(notices=self.core.collections.deque(["a", "b"]))
+        g._drain_notices()
+        self.assertEqual(list(g.messages), ["a", "b"])
+        self.assertEqual(len(g.emu.playtime.notices), 0)
+
+    def test_the_messages_keep_only_the_newest_four(self):
+        g = make_game(self.core)
+        g.emu.playtime = types.SimpleNamespace(
+            notices=self.core.collections.deque(["n1", "n2", "n3", "n4", "n5", "n6"]))
+        g._drain_notices()
+        self.assertEqual(list(g.messages), ["n3", "n4", "n5", "n6"])
+
+
 if __name__ == "__main__":
     unittest.main()
