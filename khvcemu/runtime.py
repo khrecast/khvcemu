@@ -324,8 +324,8 @@ class Emulator:
         ranking is the one shown, and the offline table answers if it can't be
         reached. Everything else (the dead servers) is a 404."""
         from .leaderboard import Leaderboard
-        from .web import (default_leaderboard_path, share_scores, with_device, with_play_time,
-                          with_stats, wonderland_post)
+        from .web import (RETRY_TIMEOUT, default_leaderboard_path, share_scores, with_device,
+                          with_play_time, with_stats, wonderland_post)
         if self.leaderboard is None:
             self.leaderboard = Leaderboard(default_leaderboard_path(self))
         answer = self.leaderboard.handle(url)
@@ -350,8 +350,13 @@ class Emulator:
                     target = with_stats(target, pt.stats_for_url(url))
                 target = with_device(target)
                 shared = share_scores(target, self.leaderboard_url)
+                if shared is None and secs is not None:
+                    self.log("[web] the shared leaderboard didn't answer; trying once more")
+                    shared = share_scores(target, self.leaderboard_url, timeout=RETRY_TIMEOUT)
                 if shared is None:
                     self.log("[web] the shared leaderboard didn't answer; using your own scores")
+                    if secs is not None:
+                        pt.share_unanswered(url)       # it may still have reached the board late
                 else:
                     if pt:
                         pt.shared(url, secs)               # the run to beat from now on

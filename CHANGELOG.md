@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixed
+- **A score the shared leaderboard did not answer is no longer lost without a word.** Re:Cast tries once more with a
+  longer wait, and if there is still no answer it says "Score may not be shared: the shared leaderboard did not answer
+  in time"; the score stays on your own table.
 - **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
   tests never show them, so only the newest four are kept; the game log still lists every one.
 

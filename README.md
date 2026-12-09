@@ -336,6 +336,9 @@ finished run of it is not shared either; the one after is.
 Re:Cast has already shared for that world (a higher score, or the same score in less time), so replays and
 weaker runs never pile up. The best is kept in `playtime.json`. A score the server never answered does not count;
 one it answered but chose not to store (the ten-minute limit, say) still does, so post your next better run.
+When the shared leaderboard does not answer, Re:Cast tries once more with a longer wait (the "Sending..." screen can then
+last about 12 seconds); if there is still no answer, it says "Score may not be shared: the shared leaderboard did not
+answer in time" on screen and notes it in the game log.
 
 **Feedback.** Bugs, ideas, reviews or Wonderland memories go in Jiminy's Journal on the website
 ([khrecast.com/journal](https://khrecast.com/journal)): entries show at once and the owner answers there. Each

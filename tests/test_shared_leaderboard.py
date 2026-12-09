@@ -149,6 +149,14 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(self.rows(), [("island", 1500)])
         self.assertTrue(any("didn't answer" in m for m in self.logs), self.logs)
 
+    def test_with_no_play_timer_an_unanswered_post_is_sent_once(self):
+        from unittest import mock
+        self.emu.leaderboard_url = "http://example.invalid"
+        with mock.patch("khvcemu.web.share_scores", return_value=None) as shared:
+            self.emu.web_request(RANK)
+        self.assertEqual(shared.call_count, 1)
+        self.assertFalse(any("trying once more" in m for m in self.logs), self.logs)
+
     WONDER = RANK.replace("lid=island", "lid=wonderland")
 
     def test_a_wonderland_score_is_shared_as_an_island_score(self):
@@ -173,7 +181,7 @@ class FallbackTests(unittest.TestCase):
 
     class _Timer:
         def __init__(self, seconds, stats=None):
-            self.seconds, self.stats = seconds, stats
+            self.seconds, self.stats, self.unanswered = seconds, stats, []
 
         def on_post(self, url):
             pass
@@ -186,6 +194,9 @@ class FallbackTests(unittest.TestCase):
 
         def shared(self, url, seconds):
             self.shared_with = seconds
+
+        def share_unanswered(self, url):
+            self.unanswered.append(url)
 
     def test_munny_exp_and_level_are_sent_with_the_score(self):
         from unittest import mock
@@ -228,6 +239,18 @@ class FallbackTests(unittest.TestCase):
         self.assertIn("pl=", shared.call_args[0][0], "the kind of device goes with it")
         self.assertEqual(self.emu.playtime.shared_with, 754, "the shared run is the one to beat")
 
+    def test_a_board_that_never_answers_tells_the_player_once(self):
+        from unittest import mock
+        self.emu.leaderboard_url = "http://example.invalid"
+        self.emu.playtime = self._Timer(754)
+        with mock.patch("khvcemu.web.share_scores", return_value=None) as shared:
+            code, body = self.emu.web_request(RANK)
+        self.assertEqual((code, body), (200, b"*r|ok|local~|island~1"))
+        self.assertEqual(shared.call_count, 2)
+        self.assertEqual(self.emu.playtime.unanswered, [RANK])
+        self.assertEqual(sum("trying once more" in m for m in self.logs), 1, self.logs)
+        self.assertEqual(sum("using your own scores" in m for m in self.logs), 1, self.logs)
+
     def test_a_score_the_server_did_not_answer_is_not_the_one_to_beat(self):
         from unittest import mock
         self.emu.leaderboard_url = "http://example.invalid"
@@ -235,6 +258,29 @@ class FallbackTests(unittest.TestCase):
         with mock.patch("khvcemu.web.share_scores", return_value=None):
             self.emu.web_request(RANK)
         self.assertFalse(hasattr(self.emu.playtime, "shared_with"))
+
+    def test_a_slow_board_gets_one_more_longer_try(self):
+        from unittest import mock
+        from khvcemu import web
+        self.emu.leaderboard_url = "http://example.invalid"
+        self.emu.playtime = self._Timer(754)
+        reply = b"*r|ok|anon~|island~3"
+        with mock.patch("khvcemu.web.share_scores", side_effect=[None, reply]) as shared:
+            code, body = self.emu.web_request(RANK)
+        self.assertEqual(body, reply)
+        self.assertEqual(self.emu.playtime.shared_with, 754)
+        self.assertEqual(shared.call_count, 2)
+        self.assertEqual(shared.call_args.kwargs["timeout"], web.RETRY_TIMEOUT)
+        self.assertEqual(self.emu.playtime.unanswered, [])
+
+    def test_an_untimed_post_is_neither_retried_nor_noticed(self):
+        from unittest import mock
+        self.emu.leaderboard_url = "http://example.invalid"
+        self.emu.playtime = self._Timer(None)
+        with mock.patch("khvcemu.web.share_scores", return_value=None) as shared:
+            self.emu.web_request(RANK)
+        self.assertEqual(shared.call_count, 1)
+        self.assertEqual(self.emu.playtime.unanswered, [])
 
     def test_a_wonderland_post_carries_the_time_too(self):
         from unittest import mock
