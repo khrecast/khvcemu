@@ -25,7 +25,8 @@ def canon(name: str) -> str:
     for pre in ("fs:/~/", "fs:/", "~/"):
         if s.lower().startswith(pre):
             s = s[len(pre):]
-    parts = [p for p in s.split("/") if p not in ("", ".")]
+    # never leave the game's folder: a save state's game code could ask for ../ or a drive path
+    parts = [p for p in s.split("/") if p not in ("", ".", "..") and ":" not in p]
     return "/".join(parts)
 
 

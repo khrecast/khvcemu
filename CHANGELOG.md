@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixed
+- **A save state from someone else can no longer run programs on your computer or phone.** Loading a state now refuses
+  one that names anything besides the game's own objects and picture data, and the game's files can no longer be read or
+  written outside its own folder.
 - **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
   tests never show them, so only the newest four are kept; the game log still lists every one.
 

@@ -19,7 +19,8 @@ vtable slot (runtime._trap_meta), the callback cancel stub, or one of the
 helper-table entries every Emulator creates identically at start-up.
 
 File layout: MAGIC, u32 header length, JSON header, zlib(pickle(payload)).
-States are pickles: load only your own, never one from an untrusted source.
+States are pickles, so loading one may only name the classes listed by _allowed() (the game's
+own HLE classes, Timer, numpy arrays, plain containers); load only states you trust.
 """
 
 from __future__ import annotations
@@ -40,10 +41,20 @@ from . import display, files, graphics, hle, image, media, shell  # noqa: F401
 from .cpu import HEAP_BASE, HEAP_SIZE, HLE_BASE, HLE_SIZE, LOW_BASE, LOW_SIZE, TrapInfo
 from .hle import HleObject
 
+# plain containers that older pickle protocols name as globals; each only builds a container
+_OTHER_GLOBALS = {("builtins", "bytearray"), ("builtins", "set"), ("builtins", "frozenset"),
+                  ("collections", "deque"), ("collections", "OrderedDict")}
+# khvcemu classes a state may hold besides HleObject subclasses
+_STATE_CLASSES = {("khvcemu.runtime", "Timer")}
+
 MAGIC = b"KHVCEMU\x01"
 LEGACY_MAGIC = b"KHEMUSS\x01"        # states made before the rename to khvcemu still load
 FORMAT = 1
 PAGE = 4096
+
+# the objects numpy's own pickles name, whatever numpy calls their modules
+_NUMPY_GLOBALS = (np.ndarray, np.dtype, np.ndarray((1,)).__reduce__()[0], np.arange(2).__reduce_ex__(5)[0],
+                  np.uint8(0).__reduce__()[0], np.dtype("u1").__reduce__()[0])
 
 # object fields never saved: back-references (re-attached on load) and host-side
 # caches or handles (pygame fonts/surfaces, audio channels)
@@ -101,11 +112,32 @@ class _Pickler(pickle.Pickler):
         return ("emu", name) if name else None
 
 
+def _allowed(module, name, resolve):
+    """Return the global module.name if a save state may name it, else raise StateError.
+    resolve(module, name) looks the object up."""
+    if "." not in name:
+        if module in ("khvcemu", "khemu") or module.startswith(("khvcemu.", "khemu.")):
+            obj = resolve(module, name)
+            if isinstance(obj, type) and (issubclass(obj, HleObject)
+                                          or (obj.__module__, obj.__qualname__) in _STATE_CLASSES):
+                return obj
+        elif module == "numpy" or module.startswith("numpy."):
+            obj = resolve(module, name)
+            if any(obj is g for g in _NUMPY_GLOBALS):
+                return obj
+        elif (module, name) in _OTHER_GLOBALS:
+            return resolve(module, name)
+    raise StateError(f"this state names {module}.{name}, which no save state contains, so it was not loaded")
+
+
 class _CompatUnpickler(pickle.Unpickler):
     """Maps classes pickled under the old package name (khemu.*) to khvcemu.*, and numpy 2's module names (numpy._core)
     to numpy 1's (numpy.core), so a state made on a computer with numpy 2 loads where numpy 1 is installed (the phone)."""
 
     def find_class(self, module, name):
+        return _allowed(module, name, self._resolve)
+
+    def _resolve(self, module, name):
         if module == "khemu" or module.startswith("khemu."):
             module = "khvcemu" + module[len("khemu"):]
         try:

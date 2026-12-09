@@ -56,8 +56,7 @@ public class SavesActivity extends Activity {
         hint.setPadding(0, dp(4), 0, dp(12));
         col.addView(hint);
         android.widget.FrameLayout importButton = Labels.pictureButton(this, R.drawable.menu_b_import, 28, 52, false,
-                "Import a state file", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
+                "Import a state file", v -> confirmImport());
         ((LinearLayout.LayoutParams) importButton.getLayoutParams()).bottomMargin = dp(12);
         if (getIntent().getBooleanExtra(EXTRA_IMPORT, false)) {      // not while the game is running: it owns the slots
             col.addView(importButton);
@@ -191,6 +190,15 @@ public class SavesActivity extends Activity {
         } else if (requestCode == REQ_IMPORT) {
             chooseSlotForImport(uri);
         }
+    }
+
+    /** A notice first: a state carries the whole game, so only trusted ones should be imported. */
+    private void confirmImport() {
+        new AlertDialog.Builder(this).setTitle("Import a state file")
+                .setMessage("Import only states you made or got from someone you trust. A state carries the whole game as it was, its save files included.")
+                .setPositiveButton("Choose a file", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT))
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** The picked file goes into a slot from 1 to 9: the player chooses which (filled ones say so). */

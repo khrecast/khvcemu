@@ -478,7 +478,9 @@ saves, which only happen at save points.
 * A state only loads with the same game files and settings
   (`--keep-wonderland`, screen size) it was made with; anything else is
   refused without changing the running game.
-* States are Python pickles: only load your own, never one from someone else.
+* A state may only name the game's own objects, numpy picture data and plain lists, and the game's files stay inside
+  its own folder: a state that names anything else is refused without changing the running game. Load only states you
+  made or got from someone you trust: a state carries the whole game, its save files included.
 
 ## How chapters work (and what the emulator does about them)
 
