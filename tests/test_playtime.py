@@ -472,6 +472,12 @@ class NoticeTests(unittest.TestCase):
             self.assertNotIn(bad, note)
             self.assertFalse(any(bad in m for m in self.emu.logs), self.emu.logs)
 
+    def test_undrained_notices_keep_only_the_newest(self):
+        for n in range(1, 11):
+            self.t.seconds_for_url(self.URL % ("castle", n))
+        self.assertEqual(len(self.t.notices), 4)
+        self.assertEqual(sum("not shared" in m for m in self.emu.logs), 10)
+
 
 class SummaryStatsTests(unittest.TestCase):
     """Munny, EXP and Level are read off the Summary screen as the game draws it."""

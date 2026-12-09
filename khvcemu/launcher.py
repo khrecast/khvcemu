@@ -377,6 +377,12 @@ BG, PANEL, FIELD = "#0b1626", "#13253c", "#0f1d31"
 TEXT, MUTED, DIM = "#e9f0fa", "#8ea4bf", "#5d7391"
 BLUE, GREEN = "#2f80ed", "#58c46b"
 # Shown at the top of the launcher; site/index.html carries the same words (a test keeps them equal)
+SHARE_HINT = (
+    "Scores are always kept on your own PC. A score reaches the shared leaderboard only "
+    "from a run in which you never go back to an earlier save state. Continuing from your newest "
+    "save or autosave is fine. A run in which you go back to an earlier state, or reload a state "
+    "to retry, stays on your own table.")
+
 DISCLAIMER = (
     "Kingdom Hearts and all related characters, names and assets belong to their respective rights holders. This is an unofficial fan project and is not affiliated with, endorsed by or connected to Disney, Square Enix, Superscape, Verizon, Qualcomm or any other rights holder. It exists only to preserve, and let people experience, a piece of gaming history. It is free and non-profit: nobody earns money from it, and it should never be sold.")
 
@@ -1087,10 +1093,7 @@ class Launcher:
         self.icons.setdefault("info", make_icon("info"))
         share_info = ttk.Label(share_row, image=self.icons["info"], cursor="question_arrow")
         share_info.pack(side="left", padx=(6, 0))
-        self.tooltip(share_info, "Scores are always kept on your own PC. A score reaches the shared leaderboard only "
-                     "from a run in which you never go back to an earlier save state. Continuing from your newest "
-                     "save or autosave is fine. A run in which you go back to an earlier state, or reload a state "
-                     "to retry, stays on your own table.")
+        self.tooltip(share_info, SHARE_HINT)
         self.share_entry = ttk.Entry(box, textvariable=self.leaderboard)
         self.share_entry.pack(fill="x", padx=6, pady=(2, 4))
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
+  tests never show them, so only the newest four are kept; the game log still lists every one.
+
 ## 0.2.2 (2026-12-02)
 
 ### Fixed
