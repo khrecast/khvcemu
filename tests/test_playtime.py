@@ -274,6 +274,44 @@ class PlayTimerTests(unittest.TestCase):
         self.t.summary()
         self.assertIsNone(self.t.seconds_for_url(self.URL % "island"))
 
+    def test_an_older_state_then_the_newest_within_seconds_is_a_retry(self):
+        older = self.t.next_mark()                     # at the title, no world yet
+        self.t.state_written(older)
+        self.t.file_opened("agrabah.m3g")
+        newest = self.t.next_mark()
+        self.t.state_written(newest)
+        self.play(300)
+        self.assertTrue(self.t.resync(None, older))
+        self.play(5)
+        self.assertTrue(self.t.resync("agrabah", newest), "the older load must not restart the count")
+        self.play(400)
+        self.t.summary()
+        self.assertIsNone(self.t.seconds_for_url(self.URL % "agrabah"))
+
+    def test_chained_short_reloads_add_up_to_a_retry(self):
+        self.t.file_opened("island.m3g")
+        mark = self.t.next_mark()
+        self.t.state_written(mark)
+        self.play(9)
+        self.assertFalse(self.t.resync("island", mark))
+        self.play(9)
+        self.assertTrue(self.t.resync("island", mark), "18 s since the state was written")
+        self.play(400)
+        self.t.summary()
+        self.assertIsNone(self.t.seconds_for_url(self.URL % "island"))
+
+    def test_after_continue_reloading_the_newest_after_playing_on_is_a_retry(self):
+        self.t.file_opened("island.m3g")
+        mark = self.t.next_mark()
+        self.t.state_written(mark)
+        self.t.save()
+        again = PlayTimer(FakeEmu(), self.path)
+        self.assertFalse(again.resync("island", mark), "Continue is a resume")
+        for _ in range(1500):
+            again.emu.now += 40
+            again.tick()
+        self.assertTrue(again.resync("island", mark))
+
     def test_reloading_the_newest_state_within_a_few_seconds_is_not_a_retry(self):
         self.t.file_opened("island.m3g")
         mark = self.t.next_mark()

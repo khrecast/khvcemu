@@ -326,7 +326,8 @@ Castle 8).
 Continue, the autosave made when you close the window, the Android app coming back after Android closed it) keeps a
 run shareable, and so does a finished run you post after quitting at the score prompt and continuing. Save states
 make a run easy to repeat, so a run in which you go back to an earlier save state, or reload a state to retry after
-playing on for more than about 10 seconds in the same session, goes into your own table only: it is still timed and
+playing on for more than about 10 seconds since you last saved a state in the same session (loading another state in
+between does not restart them), goes into your own table only: it is still timed and
 logged, but it is sent without its time, which the shared leaderboard does not record. Saving a state is fine. A score
 that is not shared says so on screen (a short message in the game window, a toast on Android) and in the game log.
 A world in which you went back to an earlier state and then gave up stays marked until its next Summary, so the next
