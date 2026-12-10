@@ -7,6 +7,9 @@
   Such a run stays off the shared leaderboard and says so; Continue still shares.
 - **One sender can no longer stop everybody's shared scores.** One address or home could fill the day's limit so no score was stored, or block other players' run times
   for a week, and two scores sent at once could both get past the ten-minute limit. Each address may now have 20 scores stored a day, an IPv6 home counts as one address (its /56 prefix), the limit for all worlds together rose from 200 to 1,000 a day, and the replay check now looks only at scores from installers before 0.2.0. (Server change; live once the Worker is deployed.)
+- **A save state from someone else can no longer run programs on your computer or phone.** Loading a state now refuses
+  one that names anything besides the game's own objects and picture data, and the game's files can no longer be read or
+  written outside its own folder.
 - **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
   tests never show them, so only the newest four are kept; the game log still lists every one.
 

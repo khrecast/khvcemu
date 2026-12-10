@@ -1,7 +1,9 @@
 """A save state made on a computer with numpy 2 loads where numpy 1 is installed (the phone), and a state that cannot be
 read is reported as an error instead of ending the game."""
+import collections
 import io
 import os
+import pickle
 import sys
 import unittest
 
@@ -9,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402
 
-from khvcemu.savestate import _CompatUnpickler  # noqa: E402
+from khvcemu.savestate import StateError, _CompatUnpickler  # noqa: E402
 
 
 def global_ref(module: str, name: str) -> bytes:
@@ -23,8 +25,8 @@ class NumpyNamesTests(unittest.TestCase):
             _CompatUnpickler(io.BytesIO(global_ref("numpy._core.no_such_module", "thing"))).load()
         self.assertIn("numpy.core.no_such_module", str(caught.exception))       # the fallback name was the one tried
 
-    def test_other_missing_modules_still_fail_under_their_own_name(self):
-        with self.assertRaises(ModuleNotFoundError) as caught:
+    def test_other_modules_are_refused_before_import(self):
+        with self.assertRaises(StateError) as caught:
             _CompatUnpickler(io.BytesIO(global_ref("no_such_package.x", "thing"))).load()
         self.assertIn("no_such_package", str(caught.exception))
 
@@ -35,8 +37,8 @@ class NumpyNamesTests(unittest.TestCase):
         self.assertTrue((back == arr).all())
 
     def test_the_old_package_name_is_still_mapped(self):
-        cls = _CompatUnpickler(io.BytesIO(global_ref("khemu.savestate", "StateError"))).load()
-        self.assertEqual(cls.__module__, "khvcemu.savestate")
+        cls = _CompatUnpickler(io.BytesIO(global_ref("khemu.files", "File"))).load()
+        self.assertEqual(cls.__module__, "khvcemu.files")
 
 
 @unittest.skipUnless(os.environ.get("KH_DUMP"), "needs the game files (KH_DUMP)")
@@ -115,6 +117,52 @@ class ResumeVersusRewindTests(unittest.TestCase):
             data = f.read()
         hlen = struct.unpack_from("<I", data, len(MAGIC))[0]
         return _CompatUnpickler(io.BytesIO(zlib.decompress(data[len(MAGIC) + 4 + hlen:]))).load()
+
+
+class _Evil:
+    def __reduce__(self):
+        return (os.system, ("exit 0",))
+
+
+class AllowListTests(unittest.TestCase):
+    def load(self, data):
+        return _CompatUnpickler(io.BytesIO(data)).load()
+
+    def test_code_running_globals_are_refused(self):
+        for module, name in (("os", "system"), ("builtins", "eval"), ("builtins", "getattr"),
+                             ("khvcemu.savestate", "os.system"), ("khvcemu.savestate", "load_state"),
+                             ("khvcemu.runtime", "Emulator")):
+            with self.subTest(module=module, name=name), self.assertRaises(StateError):
+                self.load(global_ref(module, name))
+
+    def test_a_pickled_os_system_call_is_refused(self):
+        with self.assertRaises(StateError) as caught:
+            self.load(pickle.dumps(_Evil()))
+        self.assertIn("system", str(caught.exception))
+
+    def test_state_classes_load(self):
+        self.assertEqual(self.load(global_ref("khvcemu.runtime", "Timer")).__name__, "Timer")
+        self.assertEqual(self.load(global_ref("khvcemu.files", "File")).__name__, "File")
+
+    def test_arrays_scalars_and_containers_load(self):
+        data = {"a": np.arange(12, dtype=np.uint16).reshape(3, 4)[:, ::2], "c": np.arange(4),
+                "s": np.uint16(7), "set": {1}, "b": bytearray(b"x"), "d": collections.deque([1])}
+        back = self.load(pickle.dumps(data, protocol=pickle.HIGHEST_PROTOCOL))
+        self.assertTrue(np.array_equal(back["a"], data["a"]))
+        self.assertTrue(np.array_equal(back["c"], data["c"]))
+        self.assertEqual(back["s"], data["s"])
+        self.assertEqual(back["set"], {1})
+        self.assertEqual(back["b"], bytearray(b"x"))
+        self.assertEqual(back["d"], collections.deque([1]))
+
+
+class CanonPathTests(unittest.TestCase):
+    def test_paths_never_leave_the_games_folder(self):
+        from khvcemu.files import canon
+        self.assertEqual(canon("../../x.dat"), "x.dat")
+        self.assertEqual(canon("C:/Windows/x.dat"), "Windows/x.dat")
+        self.assertEqual(canon("a/../b.dat"), "a/b.dat")
+        self.assertEqual(canon("fs:/~/a/b.dat"), "a/b.dat")
 
 
 if __name__ == "__main__":
