@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (2026-12-10)
 
 ### Fixed
 - **Loading an older save state first, or reloading again and again within a few seconds, no longer hides a retry.**
