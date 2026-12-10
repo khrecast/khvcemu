@@ -312,6 +312,16 @@ class PlayTimer:
         self.emu.log(f"[time] {world} score {score}: not shared, {why_log}")
         self.notices.append(f"Score not shared: {why_player}. It is kept on your own table.")
 
+    def share_unanswered(self, url: str):
+        """No reply even after a retry; it may have arrived late, so never say it did not."""
+        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query, keep_blank_values=True).items()}
+        lid = q.get("lid", "").lower()
+        world = "island" if lid == "wonderland" else lid
+        self.emu.log(f"[time] {world} score {q.get('s', '')}: may not be shared, "
+                     "the shared leaderboard didn't answer in time")
+        self.notices.append("Score may not be shared: the shared leaderboard did not answer in time. "
+                            "It is kept on your own table.")
+
     def shared(self, url: str, seconds):
         """A score went to the shared leaderboard with this time: it is now the one to beat."""
         if seconds is None:

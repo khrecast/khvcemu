@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 REPLY_DELAY_MS = 150      # the game shows "Sending..."; don't answer in the same breath
 REMOTE_TIMEOUT = 4.0      # the game is sitting on "Sending..."; give up quickly
+RETRY_TIMEOUT = 8.0       # one more, longer chance for a slow board (the game waits on "Sending..." meanwhile)
 MAX_REPLY = 4096          # a real reply is a few dozen bytes
 
 

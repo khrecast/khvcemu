@@ -10,6 +10,9 @@
 - **A save state from someone else can no longer run programs on your computer or phone.** Loading a state now refuses
   one that names anything besides the game's own objects and picture data, and the game's files can no longer be read or
   written outside its own folder.
+- **A score the shared leaderboard did not answer is no longer lost without a word.** Re:Cast tries once more with a
+  longer wait, and if there is still no answer it says "Score may not be shared: the shared leaderboard did not answer
+  in time"; the score stays on your own table.
 - **Runs without a game window no longer collect "Score not shared" messages without end.** The benchmarks, tools and
   tests never show them, so only the newest four are kept; the game log still lists every one.
 

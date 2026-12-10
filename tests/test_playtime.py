@@ -516,6 +516,14 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(len(self.t.notices), 4)
         self.assertEqual(sum("not shared" in m for m in self.emu.logs), 10)
 
+    def test_an_unanswered_share_says_it_may_not_be_shared(self):
+        self.t.share_unanswered(self.URL % ("wonderland", 918))
+        self.assertEqual(len(self.t.notices), 1)
+        self.assertIn("may not be shared", self.t.notices[0])
+        self.assertIn("did not answer in time", self.t.notices[0])
+        self.assertNotIn("Score not shared", self.t.notices[0])
+        self.assertEqual(sum("island score 918" in m for m in self.emu.logs), 1)
+
 
 class SummaryStatsTests(unittest.TestCase):
     """Munny, EXP and Level are read off the Summary screen as the game draws it."""
