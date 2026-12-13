@@ -1,0 +1,119 @@
+# Deep review of khvcemu, 2026-12-12
+
+Scope: main checkout, branch `main` at `23075a7`. Rules read first: `CLAUDE.local.md`, `AGENTS.md`, `README.md`. Probes ran in a scratch folder outside the repository with `PYTHONPATH` set to the checkout; nothing in the repository was edited except this file, nothing was committed, pushed, deployed or started, and nothing was sent to a network service. The four lists below are kept current as the review goes.
+
+Planned: `server/worker.js`, `server/feedback.js`, `server/schema.sql`, `server/migrate_001_stats.sql`, `server/migrate_002_site_stats.sql`, `server/migrate_003_device_feedback.sql`, `server/wrangler.toml`, `khvcemu/playtime.py`, `khvcemu/leaderboard.py`, `khvcemu/savestate.py`, `khvcemu/runtime.py`, `khvcemu/cpu.py`, `khvcemu/files.py`, `khvcemu/paths.py`, `khvcemu/helpers.py`, `khvcemu/frontend.py`, `khvcemu/launcher.py`, `khvcemu/__main__.py`, `khvcemu/heap.py`, `khvcemu/hle.py`, `khvcemu/gamefiles.py`, `site/leaderboard.html`, `khvcemu/web.py` (397,242 characters by `wc -c`; `khvcemu/web.py` took the place of `site-deploy/gate.js` once `playtime.py` showed that the share request is built there).
+
+Read in full: `server/worker.js`, `server/feedback.js`, `server/schema.sql`, `server/migrate_001_stats.sql`, `server/migrate_002_site_stats.sql`, `server/migrate_003_device_feedback.sql`, `server/wrangler.toml`, `khvcemu/heap.py`, `khvcemu/hle.py`, `khvcemu/gamefiles.py`, `khvcemu/playtime.py`, `khvcemu/leaderboard.py`, `khvcemu/savestate.py`, `khvcemu/web.py`, `khvcemu/runtime.py`, `khvcemu/files.py`, `khvcemu/cpu.py`, `khvcemu/paths.py`, `khvcemu/__main__.py`, `khvcemu/frontend.py`, `khvcemu/helpers.py`, `khvcemu/launcher.py`, `site/leaderboard.html`
+
+Not reviewed: `android/`, `build/`, `dist/`, `reference/`, `mif/`, `mod/`, `wonderland/`, `tests/`, `tools/`, `docs/` (searched for the newness check only), `site/` except `leaderboard.html`, `site-deploy/`, `server/test.js`, `server/package.json`, and in `khvcemu/`: `audio.py`, `midi_synth.py`, `pcmmixer.py`, `music_settings.py`, `music_preview.py`, `display.py`, `graphics.py`, `hostgfx.py`, `image.py`, `media.py`, `lostmedia.py`, `chapters.py`, `shell.py`, `keys.py`, `gamepad.py`, `tapmap.py`, `resfile.py`, `pmd.py`, `m3g.py`, `swerve_patch.py`, `_swerve_blob.py`, `__init__.py`; images, save files, launch scripts, `pyproject.toml`, `requirements.txt`, `.github/`.
+
+Edge cases:
+- E1: worker.js validScore/validPlayTime: a missing or empty s gives Number(null)=0, and 1e3, 0x10 or padded numbers pass as integers (listed as m6, not new) probed
+- E2: worker.js /top and rankex: cache-control max-age=60 on a Worker response is not an edge cache; a loop on /top, or rankex with hundreds of lid entries, costs D1 reads on every call probed
+- E3: worker.js daily cap of 1,000 stored scores: reachable from one IPv6 /48 (256 /56 networks x 20 a day), after which real scores are silently not stored (decided on 2026-12-09 (leaderboard-worker-limits D3), no finding) probed
+- E4: worker.js storeRank: the dup/replay/daycap checks and the insert are separate statements (two posts at once) (code reading: the dup and day-cap checks can both pass for two posts in the same instant, which stores one extra row; the cooldown, the gate that matters, is one statement; no finding) probed
+- E5: worker.js inCooldown consumes the address slot before the score insert; an insert error loses the slot (code reading: needs a database error between two statements of one request; too rare for a finding) probed
+- E6: feedback.js per-hour limit: raw address not addressPrefix (m11) and count-then-insert race (listed as m11 and in ROADMAP follow-ups, not new) probed
+- E7: feedback.js ownerEmail: non-ASCII nick makes one encoded-word longer than 75 characters in Subject (code reading: one encoded-word can pass 75 characters; mail to the owner's own address through the MAIL binding, receivers accept it; no finding) probed
+- E8: worker.js addressPrefix on odd inputs (IPv4-mapped, zone id, ::, uppercase) (listed in ROADMAP follow-ups, not new) probed
+- E9: heap.py malloc/realloc with a size near 2^32 from the guest, and free of an interior pointer (probe run: a size near 2^32 returns 0, an interior or repeated free returns False, no finding) probed
+- E10: savestate.read_header: a header that is not valid JSON or not a dict raises ValueError/AttributeError, not StateError; do F9, --load-state and the launcher survive it (listed as m13 on 2026-12-09, not new) probed
+- E11: savestate.load_state sets every key of the state's emu dict on the Emulator (not only _EMU_FIELDS) and replaces each object's __dict__: can a crafted state point a host path or the leaderboard address somewhere else probed
+- E12: savestate.load_state commit phase: a payload whose objects name a container or numpy class, or that lacks a key, fails after guest memory was overwritten (listed as m16, not new) probed
+- E13: StateSlots.load reads hdr[created] after the load is committed (KeyError on a header without it) (listed as m13, not new) probed
+- E14: playtime: after a fair clear, a new process that loads a pre-ending state which is still the newest (autosaves off) is a resume, and the world's time restarts from 0, so pt is only the time since the reload (same root cause as m2 of the 2026-12-09 review, see the findings) probed
+- E15: playtime: clears[world] stays after a post; a second rank.php post for that world without a new Summary re-sends the old time (code reading: a repeat post with the same score is stopped by shared_best, no finding) probed
+- E16: playtime._load on damaged playtime.json values (negative, wrong types, short shared_best entries) (probe run: wrong types and negative values are tolerated; only a state_seq of Infinity stops the start (playtime.py:105), too far-fetched for a finding) probed
+- E17: leaderboard.handle (offline table): huge s, odd lid, rankex lists of unequal length (probe run: an OverflowError only for numbers the game cannot send; lists of unequal length are answered; no finding) probed
+- E18: web.share_scores: base address with a path or query, non-200 answers, a bare *r| reply probed
+- E19: playtime.text_drawn: SUMMARY drawn while world is None, a label and number at different y (code reading: summary() returns at once while world is None, and a number counts only at the label's y; no finding) probed
+- E20: files.FileMgr.Rename to the same name in another letter case, or onto an existing file: write_file then remove deletes the overlay file probed
+- E21: files.write_fileinfo: a host file name outside latin-1 in the overlay raises UnicodeEncodeError during EnumNext probed
+- E22: runtime.web_request: Leaderboard() raising on a damaged leaderboard.db, inside a trap probed
+- E23: frontend.state_action catches only StateError and OSError: any other error from F9 (bad JSON header, zlib, pickle, KeyError) leaves run_window and ends the game (listed as m13, not new) probed
+- E24: __main__ --screen without an x, or 0x0; --load-state errors other than ValueError and StateError probed
+- E25: helpers: Random(1234) gives aee_GetRand the same bytes every launch; h_realloc from NULL and zero fill; c_format with ll or a star width (probe run: the game did not call aee_GetRand in the first 3,000 steps (30 s) from a cold start, so no effect of the fixed seed was shown; realloc(0, 16) returns a block (probe run); c_format is covered by E31; no finding) probed
+- E26: paths.set_launcher_option from the game (D = do not ask again) while the launcher holds launcher.json in memory and saves later (handled: launcher.sync_quit_pref (832-840) re-reads launcher.json every 5 s and on focus; no finding) probed
+- E27: frontend F12: two screenshots in one second share a file name probed
+- E28: launcher.load_config returns whatever JSON holds: a launcher.json that is a list or a number makes Launcher.__init__ fail on self.cfg.get (code reading: only a hand-edited file can be valid JSON that is not an object (a cut-off file is invalid JSON and gives the defaults); no finding) probed
+- E29: launcher.save_config writes launcher.json in place (no temp file and replace), while paths.set_launcher_option uses a temp file (listed as m21, not new) probed
+- E30: launcher.close with the game still running: the game's stdout pipe loses its reader; does a later print in the game raise and end it (handled by paths.protect_output (_SafeStream), no finding) probed
+- E31: helpers.c_format: a star width or precision is read as an unsigned word (a negative one becomes a width of 4 billion), and ll, q and j take one 32-bit word: does any format string of the game use them (probe run: the two star hits in the game modules are machine code, and the game's format strings use only s, d and x; no finding) probed
+- E32: web.share_scores passes a bare *r| body (no entry) on to the game's parser (code reading: the Worker's reply() never sends a bare *r|, an empty list is *r|ok|anon~; no finding) probed
+
+## Findings
+
+### 1. Renaming a file to its own name in another letter case deletes it, and a rename replaces an existing target
+- **Severity:** Minor
+- **File:line:** `khvcemu/files.py:404-411` (`FileMgr.Rename`), with `Vfs.write_file` at 155 and `Vfs.remove` at 176
+- **What goes wrong:** `Rename` reads the old file, writes the data under the new name, then removes the old name. Names are matched without regard to case, so when the two names differ only in case (`save.dat` to `SAVE.DAT`) the write lands on the same overlay file and the remove then deletes it: the file is gone and the call still answers SUCCESS. When the target already exists it is silently replaced, where a BREW phone refuses the rename. The two steps are also not one move, so a crash between them leaves both files.
+- **Evidence:** probe run in the scratch folder: a `Vfs` on two temporary folders, `write_file("save.dat")`, then the three calls of `Rename` with the target `SAVE.DAT`; `read_file("SAVE.DAT")` returned `None` and the overlay folder listed no file. A second run renamed `a.dat` onto an existing `b.dat` and `b.dat` then held the bytes of `a.dat`. Whether the game ever calls Rename this way was not run.
+- **Suggested fix:** answer an error when the canonical names are equal or the target exists, and move the overlay file with `os.replace` when the source is in the overlay.
+- **Kind:** code
+
+### 2. A file whose name has a character outside Latin-1 breaks the game's folder listing
+- **Severity:** Minor
+- **File:line:** `khvcemu/files.py:218-224` (`write_fileinfo`), reached from `FileMgr.EnumNext` at `khvcemu/files.py:396-402`
+- **What goes wrong:** `Vfs.listdir` returns every host file of the game folder and the data folder, and `write_fileinfo` encodes the name with `latin-1` and no error handler. One file with, say, a Japanese or Cyrillic name beside the game's files makes `EnumNext` raise `UnicodeEncodeError` inside the trap. `cpu.py` turns that into the return value 1, so the game is told an entry was found while its info record was never written, and it reads whatever the record held before.
+- **Evidence:** probe run in the scratch folder: `write_fileinfo` with a stand-in cpu and a two-character Japanese name raised `UnicodeEncodeError: 'latin-1' codec can't encode characters`; `Vfs.listdir("")` on an overlay holding such a file returned it. The return value 1 on an error in a trap is from code reading (`khvcemu/cpu.py`, `_on_trap`), not run with the game.
+- **Suggested fix:** encode with `errors="replace"`, or leave names that cannot be encoded out of `listdir`.
+- **Kind:** code
+
+### 3. A damaged or locked leaderboard.db leaves every score post unanswered and stops sharing as well
+- **Severity:** Minor
+- **File:line:** `khvcemu/runtime.py:321-366` (`Emulator.web_request`, the `Leaderboard(default_leaderboard_path(self))` call), `khvcemu/leaderboard.py:46-56`, `khvcemu/web.py:194-204` (`Web.GetResponse`)
+- **What goes wrong:** `web_request` opens the offline score table with no error handling. When `leaderboard.db` in the data folder is damaged (a power loss, a sync tool, a half copied folder) `sqlite3.connect` followed by `CREATE TABLE` raises `sqlite3.DatabaseError`. The error leaves `Web.GetResponse` before `resume_callback` is reached, so the trap returns 1, the game never gets its reply callback, `self.leaderboard` stays `None` and the same error repeats on every later post. The shared leaderboard is not contacted either, because the share step comes after the local table in the same function, and the player is told nothing (the error goes to the log only). The same path is taken by any other sqlite error, such as a table locked by a second running game.
+- **Evidence:** probe run in the scratch folder: `Leaderboard(path)` on a file of 6,000 bytes of text raised `DatabaseError: file is not a database`. The missing callback and the skipped share are from code reading, not run with the game.
+- **Suggested fix:** catch `sqlite3.Error` around opening and `handle`; on a damaged file move it aside (`leaderboard.db.damaged`), start a new table, and still answer the game and run the share step.
+- **Kind:** code
+
+### 4. After a world is cleared, Continue into a state from before the ending restarts that world's time at zero, in the same data folder
+- **Severity:** Minor
+- **File:line:** `khvcemu/playtime.py:217-234` (`summary` pops `totals[world]`), `khvcemu/playtime.py:155-195` (`resync`), `khvcemu/playtime.py:296-306` (`seconds_for_url`)
+- **What goes wrong:** This widens m2 of the 2026-12-09 review (the run time lives beside the state): m2 needs a second device or data folder, this needs neither. A player with autosaves off saves a state before the last boss, clears the world (time 21:00, shared), and quits. The next day the launcher's Continue loads that state, which is still the newest, in a new process: `resync` calls it a resume, and because `summary` removed the world's total, the clock for the world starts from 0. Beating the boss again reaches the Summary with a time of a minute or two, the run is still `fair`, and `seconds_for_url` lets it through both with a higher score and with the same score ("the same score in less time"), so the shared board gets a full-world score with a time that covers only the last fight. The server's minimum time per world is the only floor.
+- **Evidence:** probe run in the scratch folder with a stand-in emulator clock: 1,200 s of Island, `state_written(next_mark())`, 60 s more, `text_drawn("SUMMARY")`, `seconds_for_url` gave 1260 and `shared` recorded it; a new `PlayTimer` on the same `playtime.json`, `resync("island", mark, newest_file=True)` returned False (a resume), 95 s of play, `SUMMARY`, and `seconds_for_url` returned 95 for the same score and for a higher one, with no notice.
+- **Suggested fix:** keep the world's elapsed time in the state itself (the fix m2 names), or have `summary` remember the cleared total so that a resume of a state numbered at or below the one current at the clear restores it instead of starting from 0.
+- **Kind:** code
+
+### 5. A save state can set any field of the Emulator, such as the shared leaderboard address and the data folder
+- **Severity:** Minor
+- **File:line:** `khvcemu/savestate.py:396-398` (`for k, v in emu_fields.items(): setattr(emu, k, v)`), against `savestate.py:65-68` and `227` (only `_EMU_FIELDS` is saved)
+- **What goes wrong:** `save_state` writes only the fields named in `_EMU_FIELDS`, but `load_state` sets every key found in the state's `emu` dict on the Emulator. A state file made with a changed copy of the program (the Android app offers "Import a state file") can therefore carry `leaderboard_url`, `data_dir`, `verbose`, or any other attribute name, with any value the allow list can build (strings, numbers, containers, None). After the load, every score the player posts in that session goes to the address in the state, with the nick, score, stats and the device id that `with_device` adds (`khvcemu/runtime.py:339-352`); `data_dir` moves the folder used for `leaderboard.db` when it is not open yet (`khvcemu/web.py:209`) and for the shell's `prefs_<class>.bin` files (`khvcemu/shell.py:204`), which the state's own game code writes; a key such as `playtime` or `vfs` set to None ends the game at its next use. The allow-list plan put "limiting which hosts a state's game code can reach through the game's web requests" out of scope (`docs/plans/state-import-allowlist.md:29`), but the game's code can only reach the configured leaderboard (`runtime.py:321-366`); here the state replaces that setting itself, which the plan does not name.
+- **Evidence:** probe run in a scratch folder. One emulator was booted from the game files and saved a state with `_EMU_FIELDS` widened by `leaderboard_url`, `verbose` and `data_dir` (as a changed copy would). A second emulator with the stock `_EMU_FIELDS` and `leaderboard_url = "https://scores.example.invalid"` loaded it. Printed before: `https://scores.example.invalid False e11_victim`; after: `http://127.0.0.1:9/elsewhere set-by-state e11_other_folder`. No request was sent.
+- **Suggested fix:** In `load_state`, set only the keys in `_EMU_FIELDS` (after the `_cancel_fn` pop), and raise `StateError` in the decode phase for any other key, so the check runs before anything is changed. Add a test to `tests/test_savestate_compat.py` that loads a state carrying `leaderboard_url` and asserts the Emulator's value is unchanged.
+- **Kind:** code
+
+### 6. The public board's "cached for a minute" is only a browser hint: every visitor's /top runs the database queries, and their cost grows with the table
+- **Severity:** Minor
+- **File:line:** `server/worker.js:306-340` (`handleTop`; the comment at 306-309 and the `cache-control` header at 336), `site/leaderboard.html` (the `fetch` of `/top`)
+- **What goes wrong:** The comment says the answer is "Cached for a minute so a busy page costs nothing", and the only thing behind it is the header `cache-control: public, max-age=60`. A response built by a Worker's fetch handler is not stored in Cloudflare's edge cache on the strength of that header; the Worker runs on every request unless it uses the Cache API, and `server/worker.js` never calls `caches`. So the header saves only a repeat load in the same browser within a minute. Each other request runs six statements: for each of the three worlds a top list and a `SELECT COUNT(*) ... WHERE lid = ? AND score <= ?`, and each count reads every stored row of that world. D1 meters rows read, and up to 1,000 scores a day may be stored, so the cost of one page view grows with the age of the board: with 100,000 rows, one view reads about 100,000 rows, and a script that asks `/top?n=1` in a loop (no limit applies to GET) can use up a day's read allowance, after which the game's score posts fail too.
+- **Evidence:** code reading, not run (the live service was not contacted). The premise about Worker responses and the edge cache is Cloudflare's documented behavior, not something measured here; a `cf-cache-status` header on a live `/top` answer would settle it.
+- **Suggested fix:** In the fetch handler, answer `/top` from `caches.default` (key: the URL with only a validated `n`), and `ctx.waitUntil(cache.put(...))` the fresh answer with the same `max-age=60`. Keep the counts cheap as well, for example by reading them from a small per-world counter row that `storeRank` updates. Correct the comment if the cache is not added.
+- **Kind:** code
+
+### 7. A reply from the shared leaderboard that breaks off or is not HTTP raises out of share_scores, and the game's score post is never answered
+- **Severity:** Minor
+- **File:line:** `khvcemu/web.py:116-123` (`except (urllib.error.URLError, OSError, ValueError)`), reached from `khvcemu/runtime.py:352-355` and `khvcemu/web.py:194-204`
+- **What goes wrong:** The docstring of `share_scores` promises "None if anything at all went wrong", so that the caller answers from the offline table. Two errors of the standard library are in none of the three caught classes: `http.client.BadStatusLine` (the first line of the answer is not HTTP; `urlopen` wraps only errors of sending the request) and `http.client.IncompleteRead` (a chunked answer whose connection is cut before the body ends, as on a phone that loses its network). Both derive from `http.client.HTTPException`. They leave `share_scores`, then `Emulator.web_request`, inside the trap of `Web.GetResponse`; the trap logs the error and returns, and the callback that hands the game its answer is skipped, so the game's ranking screen keeps waiting, as in finding 3. The score is in the offline table by then, and is not marked as shared.
+- **Evidence:** probe run in a scratch folder with `urllib.request.urlopen` replaced by a stand-in (nothing was sent): `BadStatusLine from urlopen RAISED BadStatusLine junk`; `IncompleteRead from read RAISED IncompleteRead IncompleteRead(3 bytes read)`; `web_request RAISED IncompleteRead`. `RemoteDisconnected` (an `OSError`) and an empty body gave None as intended. That `urlopen` lets these two classes through was taken from the standard library's code, not produced with a real connection.
+- **Suggested fix:** Add `http.client.HTTPException` to the `except` in `share_scores`, and add both cases to `tests/test_shared_leaderboard.py`. The fix suggested for finding 3 (answer the game whatever `web_request` raises) covers the rest.
+- **Kind:** code
+
+### 8. A malformed --screen value ends in a Python traceback, and sizes of zero or less are accepted
+- **Severity:** Minor
+- **File:line:** `khvcemu/__main__.py:120` (`w, h = (int(x) for x in args.screen.lower().split("x"))`)
+- **What goes wrong:** Every other option with a format reports a mistake through `ap.error` (music, keys, speed patches, the state slot). `--screen` is split and converted outside any `try`, so `--screen 176`, `--screen axb` and `--screen 176x220x1` end with a traceback and a `ValueError` about unpacking instead of a line that names the option and the expected `WxH`. Values such as `0x0` or `-1x5` pass the parse and reach the Emulator and the window code unchecked.
+- **Evidence:** probe run in a scratch folder (`python -m khvcemu <game folder> --data <scratch> --screen <value>`; the run stops before the data folder is made): `176 exit 1 | ValueError: not enough values to unpack (expected 2, got 1) | traceback: True`; `axb exit 1 | ValueError: invalid literal for int() with base 10: 'a' | traceback: True`; `176x220x1 exit 1 | ValueError: too many values to unpack (expected 2) | traceback: True`. Headless, `Emulator(screen=(0, 0))` and `(-1, 5)` booted without an error; the window was not opened with them.
+- **Suggested fix:** Parse `--screen` in a small function that returns `(w, h)` or raises `ValueError("--screen takes WxH, for example 176x220")` for anything but two whole numbers of at least 1 (pick an upper bound as well), and call it inside a `try` that ends in `ap.error`, as the neighbors do. Add the cases to the argument tests.
+- **Kind:** code
+
+### 9. Two screenshots taken in the same second share one file name, and the second replaces the first
+- **Severity:** Minor
+- **File:line:** `khvcemu/frontend.py:738-747` (`time.strftime("khvcemu_%Y%m%d_%H%M%S.png")`)
+- **What goes wrong:** The F12 file name has a resolution of one second and the save does not look for an existing file. Pressing F12 twice within a second (to catch two frames of an animation) writes the same path twice; the window says a screenshot was saved both times and the first picture is gone.
+- **Evidence:** code reading, not run.
+- **Suggested fix:** When the path exists, add a counter before `.png` (`khvcemu_20261212_101500_2.png`), as `backup_progress_file` in `khvcemu/files.py:57-61` already does for backups. Add a unit test for the name helper.
+- **Kind:** code
+
+Findings queued: 0
