@@ -56,6 +56,9 @@ def main(argv=None):
                     help="text size in phone pixels (default 11; try 10 for smaller, 12 for bigger)")
     ap.add_argument("--font", metavar="NAME",
                     help="host font for game text (default: Verdana, else DejaVu Sans/Tahoma/Arial)")
+    ap.add_argument("--language-dir", metavar="DIR", default="",
+                    help="folder with translated copies of the game's text files (.m3g), read instead of "
+                         "the game's own files, which are never changed")
     ap.add_argument("--filter", choices=("nearest", "smooth", "sharp", "scale2x"), default="nearest",
                     help="how the picture is enlarged: nearest (crisp pixels, the default), smooth, "
                          "sharp (crisp but even), scale2x (rounded edges); F11 cycles them in game")
@@ -139,6 +142,7 @@ def main(argv=None):
     emu.leaderboard_url = args.leaderboard.strip()
     emu.font_size = args.font_size
     emu.font_name = args.font
+    emu.language_dir = args.language_dir
     emu.hires_text = args.hires_text
     if args.start:
         install_save(emu, args.start)

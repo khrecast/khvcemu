@@ -396,8 +396,8 @@ class Display(HleObject):
         text = fix_text(text)
         pt = getattr(self.emu, "playtime", None)
         if pt:
-            pt.text_drawn(text, x, y)
-        if text.startswith("Loading"):                 # "Loading....." between areas (not "Downloading")
+            pt.text_drawn(getattr(self.emu, "text_labels", {}).get(text, text), x, y)
+        if text.startswith(getattr(self.emu, "loading_words", ("Loading",))):  # "Loading....." between areas (not "Downloading")
             self.emu.last_loading_ms = self.emu.clock_ms()
         rect = struct.unpack("<hhhh", self.cpu.read(prc, 8)) if prc else None
         self.emu.logv(f"[display] DrawText font=0x{font_id:x} '{text}' @({x},{y}) flags=0x{flags:x}")

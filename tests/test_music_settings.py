@@ -446,7 +446,8 @@ class SoundTabTests(unittest.TestCase):
                                           "filter": "sharp", "soundfont": "x.sf2", "autosave": False,
                                           "pause_on_focus_loss": False, "screenshots": "D:/shots",
                                           "share_scores": False, "leaderboard_url": "https://typo.example",
-                                          "music": "piano=0.5", "speed_patches_off": ["matinv"]})
+                                          "music": "piano=0.5", "speed_patches_off": ["matinv"],
+                                          "language_dir": "D:/text"})
             L.save_config = lambda c: saved.append(dict(c))
             self.assertEqual(app.scale.get(), "4")
             self.assertEqual(app.opts()["speed_patches_off"], ["matinv"])
@@ -467,6 +468,8 @@ class SoundTabTests(unittest.TestCase):
             self.assertEqual((opts["filter"], opts["share_scores"]), ("nearest", True))
             self.assertIs(opts["autosave"], False, "the Saves tab's autosave settings are not the button's to change")
             self.assertEqual((opts["pause_on_focus_loss"], opts["screenshots"]), (True, ""))
+            self.assertEqual(opts["language_dir"], "", "the game text is back to English")
+            self.assertIn("game text", asked[0][1].lower())
             self.assertEqual(opts["speed_patches_off"], [], "the 3D speed-ups are back on")
             self.assertEqual(opts["soundfont"], "x.sf2", "the Sound tab's SoundFont is left alone")
             self.assertEqual(app.leaderboard.get(), L.LEADERBOARD_URL)
@@ -479,7 +482,7 @@ class SoundTabTests(unittest.TestCase):
                 self.assertIn(key, ("scale", "font_size", "mute", "hires_text", "filter",
                                     "autosave", "pause_on_focus_loss", "screenshots", "dark_screen", "ask_before_quit", "share_scores",
                                     "leaderboard_url", "speed_patches_off", "autosave_minutes", "autosave_on_quit",
-                                    "autosave_on_loading", "ask_before_deleting_screenshot"))
+                                    "autosave_on_loading", "ask_before_deleting_screenshot", "language_dir"))
             app.close()
 
     def test_tab_names_are_drawn_in_the_menu_font_and_fall_back_to_text(self):

@@ -217,6 +217,8 @@ def _write_thumbnail(emu, path: str):
 
 # ----------------------------------------------------------------------------- save
 def save_state(emu, path: str, thumbnail: bool = True) -> dict:
+    from . import language
+
     cpu = emu.cpu
     if cpu.depth:
         raise StateError("can't save while the game is in the middle of a call")
@@ -270,6 +272,7 @@ def save_state(emu, path: str, thumbnail: bool = True) -> dict:
         "display": emu.display.ptr,
         "helpers": {"rng": emu.helpers.rng.getstate(), "last_error": emu.helpers.last_error},
         "voices": {p: r for p, r in voices.items() if r},
+        "game_text": language.state_value(emu),
         "clock_ms": emu.clock_ms(),
         "playtime_world": getattr(pt, "world", None),
         "playtime_mark": mark,
@@ -318,6 +321,8 @@ def _is_newest_file(path: str) -> bool:
 
 
 def load_state(emu, path: str) -> dict:
+    from . import language
+
     cpu = emu.cpu
     if cpu.depth:
         raise StateError("can't load while the game is in the middle of a call")
@@ -400,6 +405,7 @@ def load_state(emu, path: str) -> dict:
         emu._cancel_fn = cancel
     elif hasattr(emu, "_cancel_fn"):
         del emu._cancel_fn
+    language.apply_state_value(emu, payload.get("game_text"))
     emu.reapply_speed_patch()      # the restored memory has the 3D engine as it was when the state was made
     emu.helpers.rng.setstate(payload["helpers"]["rng"])
     emu.helpers.last_error = payload["helpers"]["last_error"]

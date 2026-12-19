@@ -1,0 +1,63 @@
+[
+  {
+    "name": "whole lines and accented labels",
+    "pairs": [["SUMMARY", "RESUMEN"], ["Munny", "Monedas"], ["EXP", "Experiencia"], ["Level", "Categoría"], ["Score", "Puntuación"]],
+    "labels": {"RESUMEN": "SUMMARY", "Monedas": "Munny", "Experiencia": "EXP", "Categoría": "Level", "Puntuación": "Score"},
+    "loading": ["Loading"]
+  },
+  {
+    "name": "whole lines take precedence over script lines",
+    "pairs": [["setLabel \"Score\"", "setLabel \"Marcador\""], ["Score", "Puntos"], ["Score", "Puntuación"]],
+    "labels": {"Puntos": "Score", "Puntuación": "Score"},
+    "loading": ["Loading"]
+  },
+  {
+    "name": "keep the surrounding script text and normalize the drawn label",
+    "pairs": [["setLabel \"Level\"", "setLabel \"Categoría\""], ["setLabel 'EXP'", "setLabel 'Exp. d\u0092avance'"], ["label Munny", "label Monedas"], ["label Score", "label Puntos"]],
+    "labels": {"Categoría": "Level", "Exp. d’avance": "EXP", "Monedas": "Munny", "Puntos": "Score"},
+    "loading": ["Loading"]
+  },
+  {
+    "name": "similar words and other script lines do not count",
+    "pairs": [["HighScore", "Récord"], ["Scoreboard", "Clasificación"], ["Munny counter", "Contador"], ["Set EXP value", "Fijar valor"], ["EXPAND", "ABRIR"]],
+    "labels": {},
+    "loading": ["Loading"]
+  },
+  {
+    "name": "loading text is whole-line, trimmed and deduplicated",
+    "pairs": [["Loading...", "Cargando....."], ["Loading.", "Cargando."], ["Loading..", "Cargándose..."], ["Loading.....", "..."], ["Loading......", "En cours"], ["Loading...", " ..."], ["Loading scene...", "Cargando escena..."], ["Downloading...", "Descargando..."], ["draw Loading...", "draw Preparando..."]],
+    "labels": {},
+    "loading": ["Loading", "Cargando", "Cargándose", "En cours"]
+  },
+  {
+    "name": "some embedded translations can fail if another fits",
+    "pairs": [["setLabel \"Level\"", "otherCommand \"Nivel\""], ["label Level", "label Nivel"]],
+    "labels": {"Nivel": "Level"},
+    "loading": ["Loading"]
+  },
+  {
+    "name": "translated prefix must match",
+    "pairs": [["setLabel \"Level\"", "otherCommand \"Nivel\""]],
+    "error": "No matching translation for Level"
+  },
+  {
+    "name": "translated suffix must match",
+    "pairs": [["setLabel \"Munny\"", "setLabel \"Monedas"]],
+    "error": "No matching translation for Munny"
+  },
+  {
+    "name": "a whole-line match must have a translation",
+    "pairs": [["Score", ""], ["setLabel \"Score\"", "setLabel \"Puntos\""]],
+    "error": "No matching translation for Score"
+  },
+  {
+    "name": "two labels cannot produce the same drawn text",
+    "pairs": [["Level", "Total"], ["Score", "Total"]],
+    "error": "both Level and Score"
+  },
+  {
+    "name": "a translation cannot reuse a label still drawn in English",
+    "pairs": [["Level", "Score"]],
+    "error": "both Score and Level"
+  }
+]

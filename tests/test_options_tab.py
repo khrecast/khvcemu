@@ -103,6 +103,15 @@ class ScreenshotLabelTests(unittest.TestCase):
         self.assertEqual(L.shot_label("holiday.png"), "holiday.png", "any other file keeps its name")
 
 
+class LanguageCommandTests(unittest.TestCase):
+    def test_no_flag_by_default_and_the_flag_with_a_folder(self):
+        self.assertNotIn("--language-dir", L.build_command("dump", {}))
+        self.assertNotIn("--language-dir", L.build_command("dump", {"language_dir": ""}))
+        self.assertEqual(L.OPTION_DEFAULTS["language_dir"], "")
+        cmd = L.build_command("dump", {"language_dir": "D:/made up/text"})
+        self.assertEqual(cmd[cmd.index("--language-dir") + 1], "D:/made up/text")
+
+
 class OptionsTabTests(unittest.TestCase):
     def make_app(self, cfg):
         import tkinter as tk
@@ -139,6 +148,40 @@ class OptionsTabTests(unittest.TestCase):
         self.assertEqual((opts["autosave"], opts["autosave_minutes"], opts["autosave_on_quit"], opts["autosave_on_loading"]),
                          (True, 20.0, False, False), "Restore default settings is for the Options tab only")
 
+    def test_game_text_is_chosen_saved_refused_and_restored(self):
+        root, app = self.make_app({})
+        self.assertEqual(app.language_dir.get(), "")
+        self.assertEqual(app.language_label.cget("text"), "English")
+        self.assertEqual(app.opts()["language_dir"], "")
+        empty = tempfile.mkdtemp()
+        with open(os.path.join(empty, "notes.txt"), "w") as f:
+            f.write("x")
+        self.assertFalse(app.set_language_folder(empty))
+        self.assertEqual(app.status.cget("text"), "That folder has no .m3g files in it.")
+        self.assertEqual(app.language_dir.get(), "")
+        text = tempfile.mkdtemp()
+        with open(os.path.join(text, "Made_Up.M3G"), "wb") as f:
+            f.write(b"x")
+        self.assertTrue(app.set_language_folder(text))
+        self.assertEqual(app.language_label.cget("text"), os.path.basename(text))
+        cmd = L.build_command("dump", app.opts())
+        self.assertEqual(cmd[cmd.index("--language-dir") + 1], os.path.normpath(text))
+        saved = []
+        L.save_config = lambda c: saved.append(dict(c))
+        app.remember()
+        self.assertEqual(saved[-1]["language_dir"], os.path.normpath(text))
+        app.use_english_text()
+        self.assertEqual((app.language_dir.get(), app.language_label.cget("text")), ("", "English"))
+        app.set_language_folder(text)
+        app.restore_defaults(ask=False)
+        self.assertEqual((app.opts()["language_dir"], app.language_label.cget("text")), ("", "English"))
+        self.assertNotIn("--language-dir", L.build_command("dump", app.opts()))
+
+    def test_game_text_choice_is_read_back_from_the_settings(self):
+        root, app = self.make_app({"language_dir": "D:/made up/text"})
+        self.assertEqual(app.language_dir.get(), "D:/made up/text")
+        self.assertEqual(app.language_label.cget("text"), "text")
+
     def test_an_old_config_with_autosave_off_keeps_all_three_off(self):
         root, app = self.make_app({"autosave": False})
         opts = app.opts()
@@ -153,7 +196,7 @@ class OptionsTabTests(unittest.TestCase):
             for c in w.winfo_children():
                 yield from walk(c)
         titles = [str(w.cget("text")) for w in walk(app.tab_frames["options"]) if w.winfo_class() == "TLabelframe"]
-        self.assertEqual(titles, ["Window", "While playing", "Speed", "Screenshots (F12)", "Online scores"])
+        self.assertEqual(titles, ["Window", "While playing", "Game text", "Speed", "Screenshots (F12)", "Online scores"])
         saves = [str(w.cget("text")) for w in walk(app.tab_frames["saves"]) if w.winfo_class() == "TLabelframe"]
         self.assertEqual(saves, ["Autosave (F8 turns it on and off in game)"], "autosave lives on the Saves tab")
 
