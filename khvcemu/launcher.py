@@ -298,6 +298,8 @@ def build_command(dump: str, opts: dict, load_state: str = None, start: str = No
         cmd.append("--no-frame-lock")
     if not opts.get("ask_before_quit", True):
         cmd.append("--no-quit-prompt")
+    if opts.get("language_dir"):
+        cmd += ["--language-dir", opts["language_dir"]]
     if opts.get("leaderboard"):
         cmd += ["--leaderboard", opts["leaderboard"]]
     if load_state:
@@ -328,7 +330,7 @@ OPTION_DEFAULTS = {"scale": "Auto", "font_size": 11, "mute": False, "hires_text"
                    "autosave_on_loading": True, "pause_on_focus_loss": True, "screenshots": "",
                    "ask_before_deleting_screenshot": True,
                    "dark_screen": False, "ask_before_quit": True, "share_scores": True,
-                   "leaderboard_url": "", "speed_patches_off": []}
+                   "leaderboard_url": "", "speed_patches_off": [], "language_dir": ""}
 
 
 def fluidsynth_found() -> bool:
@@ -753,7 +755,7 @@ class Launcher:
                 "leaderboard": self.leaderboard_url() if self.share.get() else "",
                 # kept only when changed, so a later change of the default server reaches everyone else
                 "leaderboard_url": self.leaderboard_url() if self.leaderboard_url() != LEADERBOARD_URL else "",
-                "share_scores": self.share.get(),
+                "share_scores": self.share.get(), "language_dir": self.language_dir.get().strip(),
                 "filter": self.filter_names.get(self.picture.get(), "nearest"),
                 "music": music_settings.to_text(self.music_values()),
                 "wonderland_volume": round(self.wl_volume.get(), 2),
@@ -991,6 +993,23 @@ class Launcher:
         ask_check.pack(anchor="w", padx=6, pady=(2, 4))
         self.tooltip(ask_check, "Esc or the window's X asks \"Quit the game?\" first. Untick to quit at once "
                                 "(in the question, D = quit and don't ask again).")
+
+        # ---- Game text: a folder of translated copies of the game's text files (read in place, never copied)
+        box = ttk.LabelFrame(left, text="Game text")
+        box.pack(fill="x", pady=(0, 6))
+        self.language_dir = tk.StringVar(value=str(cfg.get("language_dir", "") or ""))
+        row = ttk.Frame(box)
+        row.pack(fill="x", padx=6, pady=4)
+        self.language_label = ttk.Label(row, text="")
+        self.language_label.pack(side="left")
+        use_english = ttk.Button(row, text="Use English", command=self.use_english_text, style="Small.TButton")
+        use_english.pack(side="right")
+        choose_text = ttk.Button(row, text="Choose folder...", command=self.browse_language, style="Small.TButton")
+        choose_text.pack(side="right", padx=(0, 6))
+        self.tooltip(choose_text, "Play with translated text: choose a folder with translated copies of the game's "
+                                  "text files (.m3g). The game's own files are not changed.")
+        self.tooltip(self.language_label, lambda: self.language_dir.get() or "The game's own text")
+        self.update_language_label()
 
         # ---- Speed: the 3D engine's speed enhancements live in their own window (same picture; each can be turned off)
         box = ttk.LabelFrame(left, text="Speed")
@@ -1419,6 +1438,36 @@ class Launcher:
                                     initialdir=start if os.path.isdir(start) else os.path.dirname(start) or PROJECT)
         if d:
             self.screenshots.set(os.path.normpath(d))
+
+    def update_language_label(self):
+        folder = self.language_dir.get().strip()
+        name = (os.path.basename(folder.rstrip("/\\")) or folder) if folder else "English"
+        self.language_label.config(text=name if len(name) <= 24 else name[:23] + "...")
+
+    def use_english_text(self):
+        self.language_dir.set("")
+        self.update_language_label()
+
+    def set_language_folder(self, folder: str) -> bool:
+        """Take a folder with at least one .m3g file directly in it; say so in the status line if it has none."""
+        try:
+            found = any(n.lower().endswith(".m3g") and os.path.isfile(os.path.join(folder, n))
+                        for n in os.listdir(folder))
+        except OSError:
+            found = False
+        if not found:
+            self.status.config(text="That folder has no .m3g files in it.")
+            return False
+        self.language_dir.set(os.path.normpath(folder))
+        self.update_language_label()
+        return True
+
+    def browse_language(self):
+        start = self.language_dir.get().strip()
+        d = filedialog.askdirectory(title="Folder with translated game text (.m3g files)",
+                                    initialdir=start if os.path.isdir(start) else PROJECT)
+        if d:
+            self.set_language_folder(d)
 
     def browse(self):
         d = filedialog.askdirectory(title="Game folder (contains mif and mod)",
@@ -2216,7 +2265,7 @@ class Launcher:
                 "Restore default settings",
                 "Put window size, text size, mute, hi-res text, picture filter, pausing on focus loss, the quit "
                 "question, the dark screen, the speed enhancements, the screenshot folder, asking before deleting a "
-                "screenshot and score sharing (and its address) back to their defaults?\n\n"
+                "screenshot, the game text and score sharing (and its address) back to their defaults?\n\n"
                 "Only the Options tab changes: your saves, autosave settings, game folder and Sound tab stay as "
                 "they are."):
             return
@@ -2231,6 +2280,8 @@ class Launcher:
         self.dark.set(d["dark_screen"])
         self.ask_quit.set(d["ask_before_quit"])
         self.ask_delete.set(d["ask_before_deleting_screenshot"])
+        self.language_dir.set(d["language_dir"])
+        self.update_language_label()
         for var in self.speed_vars.values():
             var.set(True)
         self.share.set(d["share_scores"])

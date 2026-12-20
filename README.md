@@ -74,6 +74,10 @@ how it is built and tested is in [`android/NOTES.md`](android/NOTES.md).
   pixel for pixel against the original, not just timed), on by default; each one can be
   switched off from the Options tab, with an explanation of what it does and when you
   might want to.
+* **Translated game text (computer versions only).** Choose a folder of translated copies of the game's text files
+  (`.m3g`) under Options, **Game text**, or start with `--language-dir`, and the game reads them instead of its own,
+  which are never changed. World times, the Summary numbers and score sharing keep working. See
+  [Known issues](#known-issues--limitations) for what has been checked.
 * **Music your way.** Tune the built-in synth with sliders and ready-made or saved
   mixes, play a recording of your own instead of a tune, or play the whole soundtrack
   through a General MIDI **SoundFont** with the free `fluidsynth` program.
@@ -218,12 +222,13 @@ include everything). The launcher:
 * **Options**, in grouped boxes: **Window** (size, text size, picture filter, smooth hi-res text, a
   **dark screen** that blacks out the rest of the monitor behind the game); **While playing** (mute, whether the
   game pauses when you click away, whether Esc or the window's X asks before quitting);
+  **Game text** (English, or a folder of translated `.m3g` files chosen with **Choose folder...**; **Use English** goes back);
   **Screenshots (F12)** (the folder, chosen with the folder icon; a list of the pictures in it by the time they
   were taken, newest first; a preview of the one selected; and icons to open it, open the folder, or delete it (a red x: on Windows it goes to the Recycle Bin, after a question that has a box to stop asking; Restore default settings brings the question back); double-click opens one); **Online scores** (whether to share high scores, and
   where); and a **Speed enhancements...** button, which opens a small window with a switch and an info bubble
   for each speed-up: the 3D engine's two (they draw exactly the same picture) and the steady frame rate
   (all on by default; the bubble says when you might turn one off). **Restore default
-  settings** puts the settings on this tab back if one was changed by mistake (only this tab: your saves,
+  settings** puts the settings on this tab back, the game text included, if one was changed by mistake (only this tab: your saves,
   the Saves tab's autosave settings, the game folder and the Sound tab are not touched). "Auto" window size picks the largest
   that fits your desktop but never more than 2x, since the game looks best small;
   choose 3 or 4 for bigger;
@@ -381,6 +386,7 @@ Other options:
 | `--font-size N` | Sets the text size in phone pixels (default 11). Try 10 for smaller, 12 for bigger. |
 | `--font NAME` | Picks the font for game text. The default is Verdana, else DejaVu Sans, Tahoma, Segoe UI or Arial. |
 | `--filter MODE` | How the picture is enlarged to the window: `nearest` (crisp pixel blocks, the default), `smooth` (soft), `sharp` (crisp blocks of even width, edges softened only for the last fraction; best at odd window sizes) or `scale2x` (rounds off staircase edges without blurring). F11 cycles them in game; the launcher has the same choice under **Picture**. Only the picture: hi-res text is drawn on top either way, and F12 saves the raw frame. |
+| `--language-dir DIR` | Plays with translated text: DIR holds translated copies of the game's text files (`.m3g`), read in place of the game's own, which are never changed. Only `.m3g` files directly in DIR that match a game file are read; scripts and programs there are never opened. If any of them does not fit the game's own files, the whole folder is refused and the game starts in English with a notice. Computer versions only. (The launcher's **Game text** option.) |
 | `--hires-text` | Redraws the game's text sharply at your window's resolution. By default text is drawn at the phone's 176x220 and scales with the picture. (The launcher's **Smooth hi-res text** option.) |
 | `--leaderboard URL` | Shares high scores with a leaderboard server (see [`server/`](server/README.md)). Off by default on the command line (the launcher turns it on for the project's server). Scores stay offline too; nothing identifying is sent. |
 | `--no-autosave` | Turns off all autosave states (F8 toggles them in game). |
@@ -479,6 +485,9 @@ saves, which only happen at save points.
 * States are stored in `~/.khvcemu/<dump folder name>/states/` as
   `slotN.khs` / `autoN.khs` (under 1 MB each) with a `.png` thumbnail.
 * Loading a state never touches the game's own save files on disk.
+* A state made with a translated game text loads without it, and the other way round; the text catches up as the
+  game opens its files again (at the next load). The state keeps the Summary words it learned, so the run stays timed
+  and shareable.
 * A state only loads with the same game files and settings
   (`--keep-wonderland`, screen size) it was made with; anything else is
   refused without changing the running game.
@@ -592,6 +601,13 @@ These were checked headless on your dump; `tests/test_game.py` automates them:
   firmware file provides, so text uses a host font (Verdana by default, drawn
   without smoothing). It's readable, but the shapes aren't the phone's; use
   `--font-size` / `--font` to adjust.
+* **Translated text.** Computer versions only (the Android app has no folder picker yet). Choose the folder under
+  Options, **Game text**, rather than copying translated files over the game's own: that replaces the English text,
+  and Re:Cast then cannot recognize a translated Summary, so times and shared scores are lost. What has been checked:
+  one set of translated files for all 11 text files was read, and the game played from the title menu through the
+  Island's ending to Agrabah with its score shared, without a fault. Not checked: how it looks in a desktop window,
+  and the other worlds. Text drawn as pictures stays as it is, and longer lines may not fit their boxes.
+  `python -I tools/language_report.py --game DIR --folder DIR` tells whether a folder fits (it writes no file).
 * **Music.** The built-in MIDI synth is an approximation of the phone's. Its
   piano, horns and strings were tuned against SoundFont renders of the Title and
   Island tunes; the launcher's Sound tab adjusts it further, and `--soundfont`
@@ -701,7 +717,8 @@ A few details that took some digging:
 ### Tests and dev tools
 
 ```
-python -m unittest tests.test_units tests.test_music_settings tests.test_music_mixes   # no game files needed
+python -m unittest tests.test_units tests.test_music_settings tests.test_music_mixes tests.test_language   # no game files needed
+python -I tools/language_report.py --game <dump> --folder <translated .m3g folder>   # does a language folder fit? (writes no file)
 KH_DUMP=path/to/kh_dump python -m unittest tests.test_game  # end-to-end, ~4 min
 python tools/probe.py <dump> --ms 12000 -v                  # headless run, logs + last frame
 python tools/frames.py <dump> out/ --save castle --keys 11000:DOWN,12000:SELECT,15000:SOFT1

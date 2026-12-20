@@ -3,25 +3,30 @@
     KH_DUMP=/path/to/dump python -m unittest tests.test_game -v
 
 (the folder that contains mif/ and mod/). Each test runs the game headless on a
-virtual clock, so they take ~20-60 s of wall time each.
+virtual clock, so they take ~20-60 s of wall time each. Set KH_LANGUAGE_DIR
+as well to run the language folder tests.
 """
 
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402
 
-from khvcemu import chapters, m3g  # noqa: E402
+from khvcemu import chapters, language, m3g  # noqa: E402
+from khvcemu.display import fix_text  # noqa: E402
 from khvcemu.keys import AVK  # noqa: E402
 from khvcemu.runtime import Emulator  # noqa: E402
 
 DUMP = os.environ.get("KH_DUMP")
+LANGUAGE_DIR = os.environ.get("KH_LANGUAGE_DIR")
 
 
 class Recorder:
@@ -32,8 +37,7 @@ class Recorder:
         self.opened.append(name.lower())
 
 
-@unittest.skipUnless(DUMP and os.path.isdir(os.path.join(DUMP, "mif")), "set KH_DUMP to run")
-class GameTests(unittest.TestCase):
+class GameTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="khvcemu_test_")
         self.logs = []
@@ -75,7 +79,6 @@ class GameTests(unittest.TestCase):
         """run_ms, but also press Continue whenever the game has been drawing it: the
         number of journal and splash pages depends on the text font. Needs _verbose().
         Stops early once until() is true. Returns the game ms that ran."""
-        import re
         emu = self.emu
         events = []
         for t, k in keys:
@@ -92,8 +95,7 @@ class GameTests(unittest.TestCase):
             emu.run_due()
             t += 10
             if t % step == 0:
-                drawn = [m.group(1) for l in self.logs[mark:] if "DrawText" in l
-                         for m in [re.search(r"'(.*)'", l)] if m]
+                drawn = self._drawn_text(mark)
                 mark = len(self.logs)
                 if "Continue" in drawn:
                     events += [(t, "down", "SOFT1"), (t + 150, "up", "SOFT1")]
@@ -102,8 +104,7 @@ class GameTests(unittest.TestCase):
                     break
         return t
 
-    def test_boots_to_title_menu(self):
-        self.emu.start()
+    def _assert_title_menu(self):
         self.run_ms(11000)
         self.assertGreater(self.emu.frames, 200)
         self.assertEqual(self.emu.faults, 0)
@@ -111,6 +112,110 @@ class GameTests(unittest.TestCase):
         self.assertGreater(lit, 0.2, "title screen should be drawn")
         self.assertIn("swerve.m3g", self.rec.opened)
         self.assertTrue(any("training.mid" in n for n, _ in self.emu.audio.capture), "title music")
+
+    def _drawn_text(self, mark=0):
+        return [match.group(1) for line in self.logs[mark:] if "DrawText" in line
+                for match in [re.search(r"'(.*)' @\(", line, re.DOTALL)] if match]
+
+    def _start_game(self):
+        self.emu.start()
+
+    def _patch_island_ending(self):
+        old = b"ifVar ENGINE_VER == 1\r\nplaySequence ME gems_collectable_seq\r\nelse\r\nsetCollectables GEMS 4\r\nendif"
+        new = b"loadClipart ME island_exit 1 1\r\nbreak".ljust(len(old), b" ")
+
+        def install(vfs):
+            previous = vfs.patchers.get("island.m3g")
+
+            def inject(data):
+                if previous is not None:
+                    data = previous(data)
+                patched, count = m3g.replace_text(data, old, new)
+                self.assertGreater(count, 0, "Island ending script should be injected")
+                return patched
+
+            vfs.patchers["island.m3g"] = inject
+
+        self.emu.vfs_hooks.append(install)
+
+    def _start_island_ending(self):
+        if "island" not in chapters.find_save_files(DUMP):
+            self.skipTest("no savegame(island).dat in the dump")
+        self._patch_island_ending()
+        chapters.install_save(self.emu, "island")
+        self.emu.leaderboard_url = "http://example.invalid"
+        self.shared = []
+        patcher = mock.patch("khvcemu.web.share_scores",
+                             side_effect=lambda url, base, *a, **k: self.shared.append(url) or b"*r|ok|anon~|island~1")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self._start_game()
+        self.run_ms(14000, keys=[(11000, "DOWN"), (12000, "SELECT")])
+        self.assertEqual(self.emu.faults, 0, "game fault while loading the Island")
+
+    def _prompt_variants(self, prompt):
+        return {prompt}
+
+    def _next_page_drawn(self, drawn):
+        return False
+
+    def _drive_island_ending(self, stop_at="agrabah_intro.m3g"):
+        high_score = self._prompt_variants("HIGH SCORE")
+        action = self._prompt_variants("Press <Action>")
+        advance = self._prompt_variants("Continue")
+        posted = ranked = False
+        for _ in range(60):
+            if stop_at in self.rec.opened:
+                break
+            mark = len(self.logs)
+            self.run_ms(1500)
+            self.assertEqual(self.emu.faults, 0, "game fault during the Island ending")
+            if "wonderland.m3g" in self.rec.opened:
+                self.assertGreater(self.emu.playtime.clears.get("island", 0), 0,
+                                   "Island Summary did not record a clear before Wonderland")
+            drawn = self._drawn_text(mark)
+            ranked = ranked or "Rank" in drawn
+            if stop_at in self.rec.opened:
+                break
+            text = " ".join(drawn)
+            if any(prompt in text for prompt in high_score):
+                key = "SOFT2" if posted else "SOFT1"
+                posted = True
+            elif any(prompt in text for prompt in action):
+                key = "SELECT"
+            elif advance.intersection(drawn):
+                key = "SOFT1"
+            elif self._next_page_drawn(drawn):
+                key = "SELECT"
+            else:
+                continue
+            self.run_ms(300, keys=[(0, key)])
+            self.assertEqual(self.emu.faults, 0, "game fault during the Island ending")
+        self.assertIn(stop_at, self.rec.opened, f"Island ending stalled before {stop_at}")
+        return ranked
+
+    def _assert_island_score(self):
+        clear_ms = self.emu.playtime.clears.get("island", 0)
+        self.assertGreater(clear_ms, 0, "the play timer saw the Island and its Summary")
+        stats = self.emu.playtime.stats
+        self.assertTrue({"munny", "exp", "level", "score"} <= stats.keys(),
+                        f"read off the Summary screen: {stats}")
+        self.assertEqual(stats["munny"] + 100 * stats["exp"], stats["score"], "the game's own rule, as drawn")
+        requests = map(urlsplit, self.shared)
+        posts = [request for request in requests if request.path.endswith("/rank.php")]
+        self.assertEqual(len(posts), 1, "the Island score is sent once")
+        query = parse_qs(posts[0].query)
+        for field, value in (("lid", "island"), ("s", stats["score"]), ("pt", round(clear_ms / 1000)),
+                             ("mn", stats["munny"]), ("ex", stats["exp"]), ("lv", stats["level"])):
+            self.assertEqual(query.get(field), [str(value)], f"score request field {field}")
+        self.assertEqual(self.emu.faults, 0)
+
+
+@unittest.skipUnless(DUMP and os.path.isdir(os.path.join(DUMP, "mif")), "set KH_DUMP to run")
+class GameTests(GameTestCase):
+    def test_boots_to_title_menu(self):
+        self.emu.start()
+        self._assert_title_menu()
 
     def _load_world(self, world):
         self._verbose()
@@ -178,49 +283,11 @@ class GameTests(unittest.TestCase):
         the game draws (dialog -> Action, high-score prompt -> Yes the first time and
         No after that, else Continue). The first score is posted to the offline
         leaderboard and the Summary shows its rank."""
-        import re
-        saves = chapters.find_save_files(DUMP)
-        if "island" not in saves:
-            self.skipTest("no savegame(island).dat in the dump")
         self.emu = Emulator(DUMP, self.tmp, realtime=False, audio=False, verbose=True,
                             log=self.logs.append)
         self.emu.hooks.append(self.rec)
-        # make the Island world load its ending scene straight away
-        old = b"ifVar ENGINE_VER == 1\r\nplaySequence ME gems_collectable_seq\r\nelse\r\nsetCollectables GEMS 4\r\nendif"
-        new = b"loadClipart ME island_exit 1 1\r\nbreak".ljust(len(old), b" ")
-        self.emu.vfs_hooks.append(
-            lambda v: v.patchers.__setitem__("island.m3g", lambda d: m3g.replace_text(d, old, new)[0]))
-        chapters.install_save(self.emu, "island")
-        self.emu.leaderboard_url = "http://example.invalid"       # share the score (the request is captured below)
-        self.shared = []
-        patcher = mock.patch("khvcemu.web.share_scores",
-                             side_effect=lambda url, base, *a, **k: self.shared.append(url) or b"*r|ok|anon~|island~1")
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.emu.start()
-        self.run_ms(14000, keys=[(11000, "DOWN"), (12000, "SELECT")])
-        posted = False
-        ranked = False
-        for _ in range(60):                      # up to 90 s of game time
-            mark = len(self.logs)
-            self.run_ms(1500)
-            drawn = [m.group(1) for l in self.logs[mark:] if "DrawText" in l
-                     for m in [re.search(r"'(.*)'", l)] if m]
-            text = " ".join(drawn)
-            ranked = ranked or "Rank" in drawn
-            if "HIGH SCORE" in text:
-                key = "SOFT2" if posted else "SOFT1"    # post the first score only
-                posted = True
-            elif "Press <Action>" in text:
-                key = "SELECT"
-            elif "Continue" in drawn:
-                key = "SOFT1"
-            else:
-                key = None
-            if key:
-                self.run_ms(300, keys=[(0, key)])
-            if "agrabah_intro.m3g" in self.rec.opened:
-                break
+        self._start_island_ending()
+        ranked = self._drive_island_ending()
         opened = self.rec.opened
         for name in ("ro_wonderland_jtext.m3g", "wonderland.m3g", "ro_agrabah_jtext.m3g", "agrabah_intro.m3g"):
             self.assertIn(name, opened)
@@ -231,20 +298,9 @@ class GameTests(unittest.TestCase):
         rows = self.emu.leaderboard.db.execute("SELECT lid, uid FROM scores").fetchall()
         self.assertEqual(rows, [("island", "local")], "the posted score is in the leaderboard")
         self.assertTrue(ranked, "the Summary should show the rank the leaderboard returned")
-        self.assertIn("island", self.emu.playtime.clears, "the play timer saw the Island and its Summary")
-        self.assertGreater(self.emu.playtime.clears["island"], 0)
+        self._assert_island_score()
         with open(self.emu.playtime.csv_path(), encoding="utf-8") as f:
             self.assertIn(",island,", f.read(), "the posted score was logged with its time")
-        st = self.emu.playtime.stats
-        self.assertTrue({"munny", "exp", "level", "score"} <= set(st), f"read off the Summary screen: {st}")
-        self.assertEqual(st["munny"] + 100 * st["exp"], st["score"], "the game's own rule, as drawn")
-        sent = [u for u in self.shared if "rank.php" in u]
-        self.assertEqual(len(sent), 1, "the Wonderland repeat is not sent a second time")
-        self.assertIn(f"mn={st['munny']}", sent[0])
-        self.assertIn(f"ex={st['exp']}", sent[0])
-        self.assertIn(f"lv={st['level']}", sent[0])
-        self.assertIn("pt=", sent[0])
-        self.assertEqual(self.emu.faults, 0)
 
     def test_a_recording_can_replace_the_title_music(self):
         """--music-file: the title screen plays the player's own recording instead of the MIDI,
@@ -342,6 +398,78 @@ class GameTests(unittest.TestCase):
             main.load_state(bad)
         self.run_ms(500)
         self.assertGreater(main.frames, frames)
+
+
+@unittest.skipUnless(DUMP and LANGUAGE_DIR, "set KH_DUMP and KH_LANGUAGE_DIR to run")
+class LanguageFolderTests(GameTestCase):
+    def setUp(self):
+        super().setUp()
+        self._verbose()
+        self.emu.language_dir = LANGUAGE_DIR
+
+    def _start_game(self):
+        load_folder = language.load_folder
+
+        def record_pack(*args, **kwargs):
+            self.pack = load_folder(*args, **kwargs)
+            return self.pack
+
+        with mock.patch.object(language, "load_folder", side_effect=record_pack):
+            super()._start_game()
+        self.assertEqual(self.emu.faults, 0)
+        self.assertTrue(any(line.startswith("[language] Installed ") for line in self.logs),
+                        "language folder should be accepted")
+
+    def _prompt_variants(self, prompt):
+        variants = super()._prompt_variants(prompt)
+        for english, choices in self.pack.lines.items():
+            if english == prompt or (prompt != "Continue" and prompt in english):
+                for choice in choices:
+                    # the game swaps the key placeholder for the key's name before drawing,
+                    # so only the text in front of it can be matched
+                    line = fix_text(choice).split("<#")[0].strip()
+                    if line:
+                        variants.add(line)
+        return variants
+
+    def _next_page_drawn(self, drawn):
+        # a longer translated dialogue runs to a second page: the first page ends
+        # in "....." with no Continue and waits for SELECT
+        return "....." in drawn
+
+    def test_boots_to_title_menu_with_language_folder(self):
+        self._start_game()
+        self._assert_title_menu()
+        translations = {fix_text(choice) for english, choices in self.pack.lines.items()
+                        for choice in choices if fix_text(choice) != fix_text(english)}
+        self.assertTrue(translations.intersection(self._drawn_text()), "boot should draw a translated line")
+
+    def test_translated_island_ending_shares_score_and_reaches_agrabah(self):
+        self._start_island_ending()
+        self._drive_island_ending()
+        self._assert_island_score()
+
+    def test_translated_island_state_stays_shareable_without_language_folder(self):
+        self._start_island_ending()
+        self._drive_island_ending(stop_at="island_exit.m3g")
+        self.assertEqual(self.emu.playtime.world, "island")
+        self.assertNotIn("island", self.emu.playtime.clears, "save before the Island Summary")
+        played_ms = self.emu.playtime.totals.get("island", 0)
+        self.assertGreater(played_ms, 0)
+        path = os.path.join(self.tmp, "island.khs")
+        self.emu.save_state(path, thumbnail=False)
+
+        leaderboard_url = self.emu.leaderboard_url
+        self._verbose()
+        self.emu.leaderboard_url = leaderboard_url
+        self._patch_island_ending()
+        self.emu.load_state(path)
+        self.assertFalse(self.emu.language_dir)
+        self.assertEqual(self.emu.playtime.totals.get("island"), played_ms)
+        if self.pack.labels:
+            self.assertTrue(self.emu.text_labels, "the state should restore Summary labels")
+        self._drive_island_ending()
+        self._assert_island_score()
 
 
 if __name__ == "__main__":

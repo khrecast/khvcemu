@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Play with translated game text (computer versions).** Options has a new "Game text" box: choose a folder of translated
+  copies of the game's text files and the game reads them instead of its own, which stay as they are. World times, the
+  Summary numbers and score sharing keep working, and a save state made in one language loads in the other. A folder that
+  does not fit the game's files is refused with a notice and the game starts in English. Command line: `--language-dir`.
+
 ## 0.2.3 (2026-12-10)
 
 ### Fixed

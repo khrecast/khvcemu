@@ -89,6 +89,9 @@ class Emulator:
         # splash waits for Continue
         self.wonderland_splash_up = False
         self.last_loading_ms = None        # game clock when "Loading..." was last drawn (area autosave)
+        self.language_dir = ""
+        self.text_labels = {}              # set by language.install: drawn text to the English label playtime reads
+        self.loading_words = ("Loading",)
         self._cstr_cache: dict[str, int] = {}
         self.factories: dict[int, Callable[[], Optional[HleObject]]] = {}
         self.extensions: dict[int, ModuleInfo] = {}
@@ -408,6 +411,8 @@ class Emulator:
         self.vfs = Vfs([info.mod_dir], overlay, self.log)
         from .chapters import install_patches
         install_patches(self, self.skip_wonderland)
+        from . import language
+        language.install(self, self.language_dir)
         for hook in self.vfs_hooks:
             hook(self.vfs)
         return info
